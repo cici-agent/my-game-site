@@ -17,7 +17,7 @@ const SEGMENTS = Math.ceil(length / 2.65);
 const channel = curve.getSpacedPoints(SEGMENTS);
 const halfWidth = t => {
   const taper = Math.sqrt(THREE.MathUtils.smoothstep(Math.min(t, 1 - t), 0, .065));
-  return taper * (3.75 + .66 * Math.sin(t * Math.PI * 6) + .43 * Math.sin(t * Math.PI * 13));
+  return taper * (4.5 + .78 * Math.sin(t * Math.PI * 6) + .50 * Math.sin(t * Math.PI * 13));
 };
 
 const CELL = 16;
@@ -86,6 +86,10 @@ function streamStrip(scale) {
 }
 
 export const streamAccess = { x: -106, z: 12 };
+export const streamFootbridge = {
+  pts: Array.from({ length: 31 }, (_, i) => new THREE.Vector3(-122 + i, 0, 27)),
+  w: 3.2,
+};
 
 export function createRiverCrossings(scene, roads) {
   const deckMaterial = new THREE.MeshStandardMaterial({ color: 0x8a5d39, roughness: .84, side: THREE.DoubleSide });

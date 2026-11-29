@@ -15,7 +15,7 @@ import { createPond, inPond, CRITTER } from './pond.js';
 import { createBirds, createButterflies } from './birds.js';
 import { createLoose } from './loose.js';
 import { BUCKET_CAPACITY, IRRIGATORS, tankCapacity } from './irrigation.js';
-import { byStream, streamAccess, createStream, createRiverCrossings, streamBobber, streamDepth } from './stream.js';
+import { byStream, streamAccess, streamFootbridge, createStream, createRiverCrossings, streamBobber, streamDepth } from './stream.js';
 import { createNet, createNeighbors, DOG_RANGE } from './neighbors.js';
 import { createGrill, createCooker, RECIPES, COOKED_FOOD, FUEL, STOVES, grillSpot } from './cook.js';
 import { createRanch, pastureSpots, inPasture, RANCH_FEED, feedFor } from './ranch.js';
@@ -195,7 +195,12 @@ for (let k = 0; k < 16; k++) {   // 放射状石板缝
 }
 
 const updateStream = createStream(scene);
-const bridgeHeight = createRiverCrossings(scene, [...LAY.roads,
+// 河岸步道通过独立木桥相连。
+const approach = new THREE.Mesh(ribbon(streamFootbridge.pts, streamFootbridge.w), flatMat(0xd5b38a, 3));
+approach.position.y = .018;
+approach.receiveShadow = true;
+scene.add(approach);
+const bridgeHeight = createRiverCrossings(scene, [streamFootbridge, ...LAY.roads,
   ...LAY.lanes.filter(lane => lane.plotIds.every(id => activePlots.has(id - 1))),
 ]);
 
