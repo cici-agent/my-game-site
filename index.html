@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#0b0a2a">
 <link rel="manifest" href="/manifest.json">
 <title>小菜鸟宇宙</title>
-<link rel="stylesheet" href="css/space.css?v=20261128-orbits">
+<link rel="stylesheet" href="css/space.css?v=20261129-login-fix">
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" } }
+{ "imports": { "three": "./vendor/three-0.187.0/build/three.module.js" } }
 </script>
 </head>
 <body class="flying">
@@ -19,7 +19,7 @@
 
 <div class="hud-top">
   <div class="brand"><div class="dot">🐣</div>小菜鸟宇宙<span class="where" id="where"></span><button id="mute" title="声音">🔊</button></div>
-  <div class="hud-right"><button id="loginBtn" class="login-btn" hidden>🔑 登录</button><div class="coin-hud">🪙 : <span id="coinNum">--</span></div></div>
+  <div class="hud-right"><a id="loginBtn" class="login-btn" href="login.html">🔑 登录</a><div class="coin-hud">🪙 : <span id="coinNum">--</span></div></div>
 </div>
 <div class="hint" id="hint">开到星球附近会自动穿过星门降落 · 方向键 / WASD 驾驶 · E 发射 · Q 防御盾 · 也可以点星球自动飞</div>
 
@@ -54,6 +54,6 @@
 <script src="assets/js/supabase.min.js"></script>
 <script src="supabase.js"></script>
 <script src="auth.js"></script>
-<script type="module" src="js/u/main.js?v=20261128-orbits"></script>
+<script type="module" src="js/u/boot.js?v=20261129-login-fix"></script>
 </body>
 </html>

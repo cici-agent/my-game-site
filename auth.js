@@ -44,17 +44,18 @@ async function signIn(username, password) {
   var sb = getSupabase();
   if (!sb) return { error: 'Supabase 未初始化，请刷新页面重试' };
 
-  var profileCheck = await sb.from('profiles').select('id').eq('username', username).maybeSingle();
-  if (!profileCheck.data) {
-    return { error: '用户名不存在，请检查拼写或先注册' };
+  try {
+    var result = await sb.auth.signInWithPassword({ email: username + '@xiaocainiao.app', password: password });
+    if (!result.error) return { data: result.data };
+    var error = result.error;
+    if (error.code === 'invalid_credentials') return { error: '用户名或密码不正确' };
+    if (error.code === 'user_banned') return { error: '此账号已停用' };
+    if (error.status === 429) return { error: '登录尝试过于频繁，请稍后再试' };
+    if (error.code === 'email_not_confirmed') return { error: '账号尚未完成邮箱验证' };
+    return { error: '暂时无法连接登录服务，请稍后重试' };
+  } catch (error) {
+    return { error: '暂时无法连接登录服务，请检查网络后重试' };
   }
-
-  var email = username + '@xiaocainiao.app';
-  var result = await sb.auth.signInWithPassword({ email: email, password: password });
-  if (result.error) {
-    return { error: '密码错误，请重新输入' };
-  }
-  return { data: result.data };
 }
 
 // 登出

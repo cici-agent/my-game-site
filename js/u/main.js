@@ -5,7 +5,6 @@ import { layoutPlanets, buildPlanet, createGate, createOrbitSystem } from './pla
 import { orbitExtent } from './orbits.js';
 import { buildShip } from './ships.js';
 import { glowTex, rand } from './tex.js';
-import { renderStation } from './stations.js';
 import { askLogin } from './login.js';
 import * as sfx from './sfx.js';
 import { createUniverseMP } from './mp.js';
@@ -112,6 +111,19 @@ const cine = { t: 0, p: null, next: null, travelled: 0, gateDist: 13, flashedAt:
 let PLANETS = [], GAMES = [], ME = null;
 const planetMeshes = [];
 let orbitSystem = null, worldLimit = 320;
+let gamesReady;
+function ensureGames() {
+  if (!gamesReady) {
+    gamesReady = loadGames(PLANETS).then(games => {
+      GAMES = games;
+      buildMoons();
+    }).catch(error => {
+      gamesReady = null;
+      throw error;
+    });
+  }
+  return gamesReady;
+}
 
 // ---------- 输入 ----------
 const keys = {};
@@ -198,7 +210,9 @@ function refreshUI() {
 }
 function showCoins() { $('coinNum').textContent = ME ? (ME.profile.coins || 0) : '--'; $('loginBtn').hidden = !!ME; }
 // 右上角“登录”：不用等降落，随时可以先登录
-$('loginBtn').onclick = async () => {
+$('loginBtn').onclick = async event => {
+  if (!takeoffBtn) return; // 场景启动前由原生链接打开独立登录页。
+  event.preventDefault();
   const ok = await askLogin(null);
   if (!ok) return;
   ME = await loadMe(); showCoins();
@@ -227,8 +241,23 @@ async function openStation(p) {
   $('stCount').textContent = '';
   st.classList.add('show');
   const body = $('stBody'); body.scrollTop = 0;
-  const count = await renderStation(body, p, { games: GAMES, me: ME, onLogout: onLogout });
-  $('stCount').textContent = count || '';
+  const panel = document.createElement('div');
+  panel.textContent = '加载中…';
+  body.replaceChildren(panel);
+  try {
+    const { renderStation } = await import('./stations.js');
+    if (p.kind === 'games' || p.kind === 'coins') await ensureGames();
+    if (!panel.isConnected) return;
+    const count = await renderStation(panel, p, { games: GAMES, me: ME, onLogout });
+    if (panel.isConnected) $('stCount').textContent = count || '';
+  } catch (error) {
+    console.error('星球页面未能加载', error);
+    panel.textContent = '星球页面暂时无法加载。';
+    const retry = document.createElement('button');
+    retry.textContent = '重试';
+    retry.onclick = () => openStation(p);
+    panel.append(retry);
+  }
 }
 async function onLogout() {
   ME = null; showCoins();
@@ -326,6 +355,11 @@ function wrapAngle(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.P
 function planetDist(p) { return Math.hypot(ship.position.x - p.pos[0], ship.position.z - p.pos[2]) - p.radius; }
 
 function tick() {
+  if (document.getElementById('loginModal')?.classList.contains('show')) {
+    lastT = performance.now();
+    requestAnimationFrame(tick);
+    return;
+  }
   const now = performance.now(), dt = Math.min((now - lastT) / 1000, .05); lastT = now; elapsed += dt; const t = elapsed;
   let turn = 0, thrust = 0, driveMax = MAX;
   if (state.mode === 'fly') {
@@ -526,8 +560,7 @@ async function boot() {
   PLANETS.forEach((p, i) => { scene.add(buildPlanet(p, i)); p.moons = []; planetMeshes.push(p.mesh); });
   setLoad(60);
   buildUI();
-  GAMES = await loadGames(PLANETS);
-  buildMoons();
+  ensureGames().catch(error => console.warn('游戏列表稍后重试', error));
   setLoad(90);
 
   // 出生点：最外层轨道之外，面朝整个行星系统。
@@ -553,7 +586,10 @@ async function boot() {
   setLoad(100);
   setTimeout(() => { const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.remove(), 600); }, 300);
 }
-boot();
+boot().catch(error => {
+  console.error('宇宙首页未能启动', error);
+  location.replace('index2d.html');
+});
 
 // 自动化测试用
 window.__space = { get mp() { return mp; }, setShip, state, get PLANETS() { return PLANETS; }, flyTo, takeOff, cine, ship };

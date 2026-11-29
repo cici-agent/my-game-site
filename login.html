@@ -139,7 +139,7 @@
   </footer>
 
   <!-- Scripts -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="assets/js/supabase.min.js"></script>
   <script src="supabase.js"></script>
   <script src="auth.js"></script>
   <script>
@@ -153,7 +153,7 @@
     // 初始化注册页头像选择网格
     function initRegAvatarPicker() {
       var grid = document.getElementById('regAvatarGrid');
-      if (!grid) return;
+      if (!grid || grid.children.length) return;
       grid.innerHTML = '';
       AVATAR_LIST.forEach(function(src) {
         var img = document.createElement('img');
@@ -210,7 +210,6 @@
       if (_redirectUrl) {
         document.getElementById('redirectHint').style.display = 'block';
       }
-      initRegAvatarPicker();
       updateNavbar();
       checkLoginState().then(function() {
         document.body.style.opacity = '1';
@@ -283,6 +282,7 @@
 
     // Tab 切换
     function showTab(tab) {
+      if (tab === 'register') initRegAvatarPicker();
       document.getElementById('loginForm').style.display = (tab === 'login') ? 'block' : 'none';
       document.getElementById('registerForm').style.display = (tab === 'register') ? 'block' : 'none';
       document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
@@ -295,8 +295,12 @@
       var password = document.getElementById('loginPassword').value;
       var errEl = document.getElementById('loginError');
       if (!username || !password) { errEl.textContent = '请填写用户名和密码'; return; }
+      var button = document.querySelector('#loginForm .btn-primary');
+      if (button.disabled) return;
+      button.disabled = true;
       errEl.textContent = '登录中...';
-      var result = await signIn(username, password);
+      try { var result = await signIn(username, password); }
+      finally { button.disabled = false; }
       if (result.error) { errEl.textContent = '登录失败：' + result.error; return; }
       errEl.textContent = '';
       // 登录成功后跳转

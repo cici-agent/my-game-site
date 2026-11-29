@@ -1,5 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node --experimental-vm-modules tools/check-home.mjs && node --test tests/login-flow.test.mjs",
+  "outputDirectory": ".",
   "rewrites": [
     {
       "source": "/api/stone/:path*",

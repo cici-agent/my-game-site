@@ -131,7 +131,7 @@
   .tx .plus { color: #6ee7a8; } .tx .minus { color: #ff8a8a; }
 
   /* 登录弹窗 */
-  #loginModal { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: rgba(5,3,25,.6); backdrop-filter: blur(6px); user-select: text; }
+  #loginModal { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: rgba(5,3,25,.78); user-select: text; }
   #loginModal.show { display: grid; }
   .lm-box { width: min(380px, calc(100vw - 32px)); background: #1a1446; border: 2px solid var(--c); border-radius: 24px; padding: 22px; box-shadow: 0 0 50px color-mix(in srgb, var(--c) 40%, transparent); }
   .lm-planet { text-align: center; margin-bottom: 14px; font-size: 15px; }
@@ -151,7 +151,7 @@
   .lm-go { width: 100%; border: 0; background: var(--c); color: #1a1240; font-size: 17px; font-weight: 900; padding: 12px; border-radius: 14px; cursor: pointer; font-family: inherit; }
   .lm-cancel { width: 100%; border: 0; background: none; color: #fff; opacity: .7; margin-top: 8px; padding: 8px; cursor: pointer; font-family: inherit; }
 
-  #loading { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #0b0a2a; transition: opacity .6s; }
+  #loading { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: #0b0a2a; transition: opacity .6s; }
   #loading .box { text-align: center; }
   #loading .rocket { font-size: 64px; animation: shake .15s infinite; }
   @keyframes shake { 50% { transform: translate(1px, -2px) rotate(-2deg); } }
@@ -204,7 +204,7 @@ body.touch #weaponHud { flex-direction: column-reverse; align-items: center; rig
 
 /* 右上角登录按钮 */
 .hud-right { display: flex; align-items: center; gap: 8px; }
-.login-btn { pointer-events: auto; border: 0; background: #ff6b35; color: #fff; font: 800 15px inherit; font-family: inherit; padding: 8px 16px; border-radius: 999px;
+.login-btn { text-decoration: none; pointer-events: auto; border: 0; background: #ff6b35; color: #fff; font: 800 15px inherit; font-family: inherit; padding: 8px 16px; border-radius: 999px;
   cursor: pointer; box-shadow: 0 0 0 2px rgba(255,255,255,.35), 0 4px 12px rgba(255,107,53,.45); white-space: nowrap; }
 .login-btn:hover { transform: translateY(-1px); }
 .login-btn[hidden] { display: none; }

@@ -33,7 +33,14 @@ const sb = () => (typeof getSupabase === 'function' ? getSupabase() : null);
 
 export async function loadPlanets() {
   try {
-    const r = await sb().from('planets').select('*').eq('is_active', true).order('sort_order');
+    if (Number(sessionStorage.getItem('xcn_planets_missing_until')) > Date.now()) {
+      return DEFAULT_PLANETS.map(p => ({ ...p }));
+    }
+    const r = await sb().from('planets').select('*').eq('is_active', true).order('sort_order')
+      .abortSignal(AbortSignal.timeout(2500));
+    if (r.error?.code === 'PGRST205') {
+      sessionStorage.setItem('xcn_planets_missing_until', String(Date.now() + 5 * 60 * 1000));
+    }
     if (!r.error && r.data && r.data.length) {
       // 新功能先随前端上线；数据库迁移尚未执行时也要能看到新星球。
       // 迁移完成后按 kind 去重，数据库中的展示配置优先。
@@ -51,16 +58,17 @@ export async function loadPlanets() {
 export async function loadGames(planets) {
   const client = sb();
   if (!client) return [];
-  let rows = null;
+  const planetColumn = planets.some(p => p.id) ? 'planet_id,' : '';
   let r = await client.from('games')
-    .select('id,title,category,rating,cover_url,file_url,play_count,created_at,planet_id,profiles(username,deleted_at)')
+    .select(`id,title,category,rating,cover_url,file_url,play_count,created_at,${planetColumn}profiles(username,deleted_at)`)
     .eq('status', 'online').order('created_at', { ascending: false });
-  if (r.error) { // 还没有 planet_id 字段
+  if (planetColumn && r.error?.code === '42703') { // 还没有 planet_id 字段
     r = await client.from('games')
       .select('id,title,category,rating,cover_url,file_url,play_count,created_at,profiles(username,deleted_at)')
       .eq('status', 'online').order('created_at', { ascending: false });
   }
-  rows = r.data || [];
+  if (r.error) throw r.error;
+  const rows = r.data || [];
   const kindById = {};
   planets.forEach(p => { if (p.id) kindById[p.id] = p.kind; });
   return rows.map(g => ({

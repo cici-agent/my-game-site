@@ -48,21 +48,28 @@ function renderGames(el, { games }) {
 function renderCoins(el, { games, me }) {
   const db = games.filter(g => g.planetKind === 'coins');
   const have = new Set(db.map(g => localUrl(g.file_url)));
-  const local = COIN_EXTRAS.filter(x => !have.has(x.url));
+  const extras = COIN_EXTRAS.filter(x => !have.has(x.file_url));
+  const icons = { '打字挑战赛': '⌨️', '打字排名赛': '🏆' };
+  const cards = [
+    ...db.map((g, i) => gameCard({ ...g, author: '' }, i, localUrl(g.file_url) + '?from=coins', '<span class="free">免费 · 赚金币</span>').replace(/(card-cover"[^>]*>)[^<]*/, `$1${icons[g.title] || '🪙'}`)),
+    ...extras.map((x, i) => `<a class="game-card" style="animation-delay:${(db.length + i) * .04}s" href="${x.file_url}?from=coins">
+        <div class="card-cover" style="background:${COVER_BG[(db.length + i) % COVER_BG.length]}">${x.icon}</div>
+        <div class="card-info"><h3>${esc(x.title)}</h3><div class="card-meta"><span>${esc(x.sub)}</span><span class="free">免费 · 赚金币</span></div></div></a>`),
+  ];
   el.innerHTML = `<div class="coin-rule"><div class="big">🪙</div><div><b>玩游戏要花金币，在这里闯关赚金币！</b>
-      <p>金币可以在宇宙里购买飞船、角色和道具。</p><div class="mine">我的金币<b>${me ? (me.profile.coins || 0) : '--'}</b></div></div></div>
-    <div class="games-grid">${db.map((g, i) => gameCard({ ...g, author: '' }, i, localUrl(g.file_url) + '?from=coins', '<span class="free">免费 · 赚金币</span>').replace(/(card-cover"[^>]*>)[^<]*/, `$1${({ '打字挑战': '⌨️', '数学挑战': '➗', '英语挑战': '🔤' })[g.title] || '🪙'}`)).join('')}
-    ${local.map((x, i) => `<a class="game-card" style="animation-delay:${Math.min(i,12)*.04}s" href="${x.url}?from=coins">
-      <div class="card-cover" style="background:${COVER_BG[(i+2)%COVER_BG.length]}">${x.icon}</div>
-      <div class="card-info"><h3>${esc(x.title)}</h3><div class="card-meta"><span>${esc(x.sub)}</span><span class="free">免费 · 赚金币</span></div></div></a>`).join('')}</div>`;
-  return `${db.length + local.length} 个免费挑战`;
+      <div>这里的挑战都是免费玩的，答得越好，赚得越多。</div></div>
+      <div class="mine">我的金币<b>${me ? (me.profile.coins || 0) : '--'}</b></div></div>
+    <div class="games-grid">${cards.join('') || empty('挑战还在准备中…')}</div>`;
+  return cards.length + ' 个挑战';
 }
 
-// ---------- 🏠 创作星球 ----------
-function renderCreate(el, { me }) {
-  el.innerHTML = `<div class="create-links">
-      <a class="create-link" href="ai-create.html?from=create"><div class="ic">✨</div><div><h3>AI 游戏工坊</h3><p>把你的点子变成能玩的游戏</p></div><span class="go">开始创作</span></a>
-      <a class="create-link" href="upload.html?from=create"><div class="ic">📤</div><div><h3>上传游戏</h3><p>已经做好的游戏文件，直接上传发布</p></div><span class="go">去上传</span></a>
+// ---------- 🎨 创作星球 ----------
+async function renderCreate(el, { me }) {
+  el.innerHTML = `<div class="create-row">
+      <a class="big-card" href="editor.html?from=create" style="--g:linear-gradient(135deg,#8b6bff,#ff6b9d)">
+        <div class="ic">🪄</div><div><h3>AI 游戏工坊</h3><p>说出你的点子，AI 几秒钟帮你做出一个游戏</p></div><span class="go">开始创作</span></a>
+      <a class="big-card" href="upload.html?from=create" style="--g:linear-gradient(135deg,#1e88e5,#42a5f5)">
+        <div class="ic">📤</div><div><h3>上传游戏</h3><p>已经做好的游戏文件，直接上传发布</p></div><span class="go">去上传</span></a>
     </div>
     <h4 class="st-h">📝 我的草稿</h4><div class="draft-list" id="drafts"><div class="empty">加载中…</div></div>
     <p class="st-note">发布后的游戏要等管理员审核，通过后会出现在游戏星球。</p>`;
