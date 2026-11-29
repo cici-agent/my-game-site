@@ -48,28 +48,21 @@ function renderGames(el, { games }) {
 function renderCoins(el, { games, me }) {
   const db = games.filter(g => g.planetKind === 'coins');
   const have = new Set(db.map(g => localUrl(g.file_url)));
-  const extras = COIN_EXTRAS.filter(x => !have.has(x.file_url));
-  const icons = { '打字挑战赛': '⌨️', '打字排名赛': '🏆' };
-  const cards = [
-    ...db.map((g, i) => gameCard({ ...g, author: '' }, i, localUrl(g.file_url) + '?from=coins', '<span class="free">免费 · 赚金币</span>').replace(/(card-cover"[^>]*>)[^<]*/, `$1${icons[g.title] || '🪙'}`)),
-    ...extras.map((x, i) => `<a class="game-card" style="animation-delay:${(db.length + i) * .04}s" href="${x.file_url}?from=coins">
-        <div class="card-cover" style="background:${COVER_BG[(db.length + i) % COVER_BG.length]}">${x.icon}</div>
-        <div class="card-info"><h3>${esc(x.title)}</h3><div class="card-meta"><span>${esc(x.sub)}</span><span class="free">免费 · 赚金币</span></div></div></a>`),
-  ];
+  const local = COIN_EXTRAS.filter(x => !have.has(x.url));
   el.innerHTML = `<div class="coin-rule"><div class="big">🪙</div><div><b>玩游戏要花金币，在这里闯关赚金币！</b>
-      <div>这里的挑战都是免费玩的，答得越好，赚得越多。</div></div>
-      <div class="mine">我的金币<b>${me ? (me.profile.coins || 0) : '--'}</b></div></div>
-    <div class="games-grid">${cards.join('') || empty('挑战还在准备中…')}</div>`;
-  return cards.length + ' 个挑战';
+      <p>金币可以在宇宙里购买飞船、角色和道具。</p><div class="mine">我的金币<b>${me ? (me.profile.coins || 0) : '--'}</b></div></div></div>
+    <div class="games-grid">${db.map((g, i) => gameCard({ ...g, author: '' }, i, localUrl(g.file_url) + '?from=coins', '<span class="free">免费 · 赚金币</span>').replace(/(card-cover"[^>]*>)[^<]*/, `$1${({ '打字挑战': '⌨️', '数学挑战': '➗', '英语挑战': '🔤' })[g.title] || '🪙'}`)).join('')}
+    ${local.map((x, i) => `<a class="game-card" style="animation-delay:${Math.min(i,12)*.04}s" href="${x.url}?from=coins">
+      <div class="card-cover" style="background:${COVER_BG[(i+2)%COVER_BG.length]}">${x.icon}</div>
+      <div class="card-info"><h3>${esc(x.title)}</h3><div class="card-meta"><span>${esc(x.sub)}</span><span class="free">免费 · 赚金币</span></div></div></a>`).join('')}</div>`;
+  return `${db.length + local.length} 个免费挑战`;
 }
 
-// ---------- 🎨 创作星球 ----------
-async function renderCreate(el, { me }) {
-  el.innerHTML = `<div class="create-row">
-      <a class="big-card" href="editor.html?from=create" style="--g:linear-gradient(135deg,#8b6bff,#ff6b9d)">
-        <div class="ic">🪄</div><div><h3>AI 游戏工坊</h3><p>说出你的点子，AI 几秒钟帮你做出一个游戏</p></div><span class="go">开始创作</span></a>
-      <a class="big-card" href="upload.html?from=create" style="--g:linear-gradient(135deg,#1e88e5,#42a5f5)">
-        <div class="ic">📤</div><div><h3>上传游戏</h3><p>已经做好的游戏文件，直接上传发布</p></div><span class="go">去上传</span></a>
+// ---------- 🏠 创作星球 ----------
+function renderCreate(el, { me }) {
+  el.innerHTML = `<div class="create-links">
+      <a class="create-link" href="ai-create.html?from=create"><div class="ic">✨</div><div><h3>AI 游戏工坊</h3><p>把你的点子变成能玩的游戏</p></div><span class="go">开始创作</span></a>
+      <a class="create-link" href="upload.html?from=create"><div class="ic">📤</div><div><h3>上传游戏</h3><p>已经做好的游戏文件，直接上传发布</p></div><span class="go">去上传</span></a>
     </div>
     <h4 class="st-h">📝 我的草稿</h4><div class="draft-list" id="drafts"><div class="empty">加载中…</div></div>
     <p class="st-note">发布后的游戏要等管理员审核，通过后会出现在游戏星球。</p>`;
@@ -100,9 +93,19 @@ async function renderHome(el, ctx) {
       </div></div>
     <section id="dailyCheckinCard" style="margin:16px 0;padding:18px;border:2px solid #ffd43b;border-radius:18px;background:linear-gradient(135deg,#fff8e1,#fff3cd);text-align:center">
       <h3 style="margin:0 0 6px;color:#8a4b08">📅 每日签到</h3>
-      <p id="dailyCheckinStatus" style="margin:0 0 12px;color:#6b5b46">连续签到，领取金币并抽奖！</p>
-      <button id="dailyCheckinBtn" type="button" style="border:0;border-radius:999px;background:linear-gradient(135deg,#ff922b,#f08c00);color:#fff;font:800 16px inherit;font-family:inherit;padding:11px 28px;cursor:pointer;box-shadow:0 4px 12px #e6770033">🎁 签到抽奖</button>
+      <p id="dailyCheckinStatus" style="margin:0 0 12px;color:#6b5b46">连续签到领金币！</p>
+      <button id="dailyCheckinBtn" type="button" style="border:0;border-radius:999px;background:linear-gradient(135deg,#ff922b,#f08c00);color:#fff;font:800 16px inherit;font-family:inherit;padding:11px 28px;cursor:pointer;box-shadow:0 4px 12px #e6770033">🎁 每日签到</button>
       <div id="dailyCheckinResult" role="status" style="margin-top:10px;font-weight:800;color:#8a4b08"></div>
+    </section>
+    <section id="lotteryCard" style="margin:16px 0;padding:18px;border:2px solid #9775fa;border-radius:18px;background:linear-gradient(135deg,#f3f0ff,#e5dbff);text-align:center">
+      <h3 style="margin:0 0 6px;color:#5f3dc4">🎡 幸运抽奖屋</h3>
+      <p style="margin:0 0 12px;color:#5f5480">免费不限次数！每次都有金币，四次里大约一次额外得到消耗道具</p>
+      <div id="lotteryStage" style="min-height:170px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden"></div>
+      <div id="lotteryStatus" role="status" style="margin:10px 0;font-weight:900;color:#5f3dc4;min-height:24px">选择一种玩法开始吧！</div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <button id="lotterySpin" type="button" style="border:0;border-radius:999px;background:#7950f2;color:#fff;font:800 14px inherit;font-family:inherit;padding:10px 18px;cursor:pointer">🎡 转盘（点停）</button>
+        <button id="lotteryBoxes" type="button" style="border:0;border-radius:999px;background:#15aabf;color:#fff;font:800 14px inherit;font-family:inherit;padding:10px 18px;cursor:pointer">🎁 盲盒（选一个）</button>
+      </div>
     </section>
     <div class="av-pick" id="avPick">${AVATARS.map(a => `<img src="${a}" data-a="${a}" class="${a === p.avatar_url ? 'on' : ''}" alt="">`).join('')}</div>
     <div class="st-tabs"><button data-k="tx" class="on">🪙 金币明细</button><button data-k="mine">🎯 我发布的游戏</button><button data-k="played">🕹️ 我玩过的游戏</button></div>
@@ -113,41 +116,56 @@ async function renderHome(el, ctx) {
   const checkinResult = el.querySelector('#dailyCheckinResult');
   const todayInBeijing = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   if (p.last_checkin_date && String(p.last_checkin_date).slice(0, 10) === todayInBeijing()) {
-    checkinBtn.disabled = true;
-    checkinBtn.textContent = '✅ 今天已签到';
-    checkinBtn.style.background = '#868e96';
+    checkinBtn.disabled = true; checkinBtn.textContent = '✅ 今天已签到'; checkinBtn.style.background = '#868e96';
     checkinStatus.textContent = `已连续签到 ${p.checkin_streak || 1} 天，明天再来哦！`;
   }
   checkinBtn.onclick = async () => {
     if (checkinBtn.disabled) return;
-    checkinBtn.disabled = true;
-    checkinBtn.textContent = '🎲 正在抽奖…';
+    checkinBtn.disabled = true; checkinBtn.textContent = '⏳ 正在签到…';
     try {
       const { data: reward, error } = await getSupabase().rpc('daily_checkin');
       if (error) {
-        if (/already_checked_in/.test(error.message || '')) {
-          checkinBtn.textContent = '✅ 今天已签到';
-          checkinBtn.style.background = '#868e96';
-          checkinStatus.textContent = '今天已经签到过啦，明天再来！';
-          return;
-        }
+        if (/already_checked_in/.test(error.message || '')) { checkinBtn.textContent='✅ 今天已签到'; checkinBtn.style.background='#868e96'; checkinStatus.textContent='今天已经签到过啦，明天再来！'; return; }
         throw error;
       }
       if (!reward) throw new Error('没有收到签到结果');
-      p.coins = reward.coins;
-      const balance = el.querySelector('.who .coins b');
-      if (balance) balance.textContent = reward.coins;
-      checkinBtn.textContent = '✅ 今天已签到';
-      checkinBtn.style.background = '#868e96';
-      checkinStatus.textContent = `已连续签到 ${reward.streak} 天，明天继续保持！`;
-      checkinResult.textContent = `今天固定获得 ${reward.fixed_coins} 金币 + 抽奖获得 ${reward.lottery_coins} 金币！共获得 ${reward.total} 金币 🎉`;
-    } catch (err) {
-      console.error('daily check-in failed', err);
-      checkinResult.textContent = '签到暂时没成功，请稍后再试。';
-      checkinBtn.disabled = false;
-      checkinBtn.textContent = '🎁 签到抽奖';
-    }
+      p.coins = reward.coins; const balance=el.querySelector('.who .coins b'); if(balance) balance.textContent=reward.coins;
+      checkinBtn.textContent='✅ 今天已签到'; checkinBtn.style.background='#868e96';
+      checkinStatus.textContent=`已连续签到 ${reward.streak} 天，明天继续保持！`;
+      checkinResult.textContent=`固定签到 +${reward.fixed_coins} 金币 🎉`;
+    } catch(err) { console.error('daily check-in failed',err); checkinResult.textContent='签到暂时没成功，请稍后再试。'; checkinBtn.disabled=false; checkinBtn.textContent='🎁 每日签到'; }
   };
+
+  // 服务端每次抽奖先决定并发放真实奖励，前端只负责揭晓动画。
+  const stage=el.querySelector('#lotteryStage'), lotteryStatus=el.querySelector('#lotteryStatus');
+  const spinBtn=el.querySelector('#lotterySpin'), boxesBtn=el.querySelector('#lotteryBoxes');
+  const lockLottery=v=>{spinBtn.disabled=v;boxesBtn.disabled=v;spinBtn.style.opacity=boxesBtn.style.opacity=v?'.55':'1';};
+  const renderWheel=()=>{stage.innerHTML='<div id="wheelArrow" style="position:absolute;top:0;z-index:3;font-size:28px;color:#e03131;text-shadow:0 1px white">▼</div><div id="wheelDisc" style="position:relative;width:176px;height:176px;border-radius:50%;border:6px solid #fff;background:conic-gradient(#ffd43b 0 90deg,#74c0fc 90deg 180deg,#ff8787 180deg 270deg,#b197fc 270deg 360deg);box-shadow:0 4px 16px #0003;transition:transform 3.4s cubic-bezier(.08,.7,.12,1)"><span style="position:absolute;top:20%;left:50%;transform:translateX(-50%);font-size:13px;font-weight:900;color:#503500">🪙5</span><span style="position:absolute;top:50%;right:8%;transform:translateY(-50%);font-size:13px;font-weight:900;color:#163a60">🪙10</span><span style="position:absolute;bottom:17%;left:50%;transform:translateX(-50%);font-size:13px;font-weight:900;color:#651b1b">🪙15</span><span style="position:absolute;top:50%;left:7%;transform:translateY(-50%);font-size:12px;font-weight:900;color:#39226d">🎁道具</span><div style="position:absolute;left:50%;top:50%;width:20px;height:20px;background:white;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 1px 4px #555"></div></div>';};
+  const renderBoxes=()=>{stage.innerHTML='<div style="display:flex;gap:10px">'+['🎁','🎁','🎁'].map((icon,i)=>`<button data-box="${i}" style="font-size:44px;width:76px;height:82px;border:2px solid #b197fc;border-radius:16px;background:#fff;cursor:pointer;transition:transform .2s">${icon}</button>`).join('')+'</div>';};
+  const rewardCall=async()=>{const {data,error}=await getSupabase().rpc('checkin_lottery');if(error)throw error;if(!data)throw new Error('没有收到抽奖结果');p.coins=data.coins;const bal=el.querySelector('.who .coins b');if(bal)bal.textContent=data.coins;return data;};
+  const resultText=data=>{const a=data.award||{};let text=`抽到 ${a.amount} 金币`;if(data.bonus_item)text+=`，还额外获得 ${data.bonus_item.icon||'🎁'}${data.bonus_item.name} ×1`;return `🎉 ${text}！当前余额 ${data.coins} 金币。`;};
+  const spinStart=()=>{renderWheel();lotteryStatus.textContent='转盘转起来啦！再点一次停下并开奖';spinBtn.textContent='🛑 点我停止';let deg=0;const disc=stage.querySelector('#wheelDisc');spinBtn._spinTimer=setInterval(()=>{deg=(deg+18)%360;if(disc)disc.style.transform=`rotate(${deg}deg)`;},45);};
+  spinBtn.onclick=async()=>{
+    if(spinBtn.disabled)return;
+    if(!spinBtn._spinning){spinBtn._spinning=true;spinStart();return;}
+    spinBtn.disabled=true;clearInterval(spinBtn._spinTimer);let result;
+    try{result=await rewardCall();}catch(err){console.error('lottery failed',err);lotteryStatus.textContent='抽奖暂时没成功，请稍后再试。';spinBtn._spinning=false;spinBtn.disabled=false;spinBtn.textContent='🎡 转盘（点停）';return;}
+    const disc=stage.querySelector('#wheelDisc');
+    // 四格分别对应金币5/10/15和额外道具；道具在第4格。
+    const a=result.award||{}, sector=result.bonus_item?3:({5:0,10:1,15:2}[a.amount]??0), center=sector*90+45;
+    if(disc)disc.style.transform=`rotate(${360*5-center}deg)`;
+    lotteryStatus.textContent='转盘正在减速……';
+    setTimeout(()=>{lotteryStatus.textContent=resultText(result);spinBtn._spinning=false;spinBtn.disabled=false;spinBtn.textContent='🎡 转盘（点停）';},3500);
+  };
+  boxesBtn.onclick=()=>{
+    if(boxesBtn.disabled)return;renderBoxes();lotteryStatus.textContent='挑一个盒子，看看今天的惊喜！';
+    stage.querySelectorAll('[data-box]').forEach(box=>box.onclick=async()=>{
+      lockLottery(true);stage.querySelectorAll('[data-box]').forEach(b=>b.disabled=true);box.textContent='✨';box.style.transform='scale(1.15)';lotteryStatus.textContent='盒子正在打开……';let result;
+      try{result=await rewardCall();}catch(err){console.error('box lottery failed',err);lotteryStatus.textContent='开盒失败，请稍后再试。';lockLottery(false);return;}
+      setTimeout(()=>{box.textContent=result.bonus_item?.icon||'🪙';box.style.background='#fff3bf';lotteryStatus.textContent=resultText(result);lockLottery(false);},650);
+    });
+  };
+
   el.querySelector('#hAvBtn').onclick = () => el.querySelector('#avPick').classList.toggle('show');
   el.querySelectorAll('#avPick img').forEach(img => img.onclick = async () => {
     const r = await getSupabase().from('profiles').update({ avatar_url: img.dataset.a }).eq('id', me.user.id);
@@ -167,7 +185,7 @@ async function renderHome(el, ctx) {
         return gameCard(g, i, href, `<span class="st ${cls}">${txt}</span>`);
       }).join('')}</div>` : empty('还没有发布游戏，去创作星球做一个吧！'),
     played: () => data.played.length ? `<div class="games-grid">${data.played.map((g, i) => gameCard(g, i, `game.html?id=${encodeURIComponent(g.id)}&from=home`, '')).join('')}</div>`
-      : empty('还没有玩过游戏，去游戏星球看看吧！'),
+      : empty('还没有玩过的游戏，去游戏星球看看吧！'),
   };
   const show = k => body.innerHTML = views[k]();
   el.querySelectorAll('.st-tabs button').forEach(b => b.onclick = () => {
