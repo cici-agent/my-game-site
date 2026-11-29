@@ -27,11 +27,28 @@ export function createWeather({ scene, sun, hemi, clouds, sheltered, puddleSite 
   streaks.frustumCulled = false;
   scene.add(streaks);
   const poolMaterial = new THREE.MeshStandardMaterial({ color: 0x618783, roughness: .24, transparent: true, depthWrite: false });
-  const poolGeometry = new THREE.CircleGeometry(1, 16);
-  poolGeometry.rotateX(-Math.PI / 2);
-  const pools = new THREE.InstancedMesh(poolGeometry, poolMaterial, 90);
-  pools.frustumCulled = false;
-  scene.add(pools);
+  const rimRadius = (angle, shape) => 1 + .16 * Math.sin(angle * 3 + shape * 1.9)
+    + .09 * Math.cos(angle * 5 - shape * 1.4) + .05 * Math.sin(angle * 7 + shape);
+  const pools = Array.from({ length: 3 }, (_, shape) => {
+    const geometry = new THREE.CircleGeometry(1, 40);
+    geometry.rotateX(-Math.PI / 2);
+    const rim = geometry.attributes.position;
+    for (let i = 1; i < rim.count; i++) {
+      const x = rim.getX(i), z = rim.getZ(i);
+      const radius = rimRadius(Math.atan2(z, x), shape);
+      rim.setXYZ(i, x * radius, 0, z * radius);
+    }
+    const mesh = new THREE.InstancedMesh(geometry, poolMaterial, 49);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    return mesh;
+  });
+  function inPuddle(point, site) {
+    const dx = point.x - site.x, dz = point.z - site.z;
+    const x = (dx * Math.cos(site.yaw) - dz * Math.sin(site.yaw)) / site.width;
+    const z = (dx * Math.sin(site.yaw) + dz * Math.cos(site.yaw)) / site.length;
+    return Math.hypot(x, z) < rimRadius(Math.atan2(z, x), site.shape);
+  }
   const rings = new THREE.Mesh(new THREE.RingGeometry(.25, .29, 16), new THREE.MeshBasicMaterial({ color: 0xc4e7ee, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   rings.rotation.x = -Math.PI / 2;
   scene.add(rings);
@@ -112,30 +129,38 @@ export function createWeather({ scene, sun, hemi, clouds, sheltered, puddleSite 
         geometry.setDrawRange(0, count * 2);
       }
       wet = rain ? Math.min(1, wet + dt * rain * .24) : Math.max(0, wet - dt / 80);
-      pools.visible = wet > .02 && !overview;
-      if (pools.visible) {
+      const showPools = wet > .02 && !overview;
+      pools.forEach(mesh => { mesh.visible = showPools; });
+      if (showPools) {
         const gx = Math.floor(player.x / 12), gz = Math.floor(player.z / 12);
         if (gx !== cellX || gz !== cellZ) {
           cellX = gx; cellZ = gz; sites.length = 0;
-          for (let i = gx - 4; i <= gx + 4; i++) for (let j = gz - 4; j <= gz + 4; j++) {
-            const seed = Math.abs(Math.sin(i * 19.3 + j * 12.8));
-            const x = i * 12 + seed * 9, z = j * 12 + (1 - seed) * 8;
-            if (puddleSite(x, z)) sites.push({ x, z, seed });
+          pools.forEach(mesh => { mesh.count = 0; });
+          for (let i = gx - 3; i <= gx + 3; i++) for (let j = gz - 3; j <= gz + 3; j++) {
+            const seed = Math.abs(Math.sin(i * 19.3 + j * 12.8) * 43758.5453) % 1;
+            if (seed > .23) continue;
+            const variation = Math.abs(Math.sin(i * 37.3 - j * 51.8) * 26921.654) % 1;
+            const x = i * 12 + 2 + variation * 8, z = j * 12 + 2 + seed * 34;
+            if (!puddleSite(x, z)) continue;
+            const size = .32 + 1.38 * variation ** 1.8;
+            const shape = Math.floor(seed * 1000) % pools.length, yaw = variation * 8.9;
+            const width = size, length = size * (.62 + seed * 1.6), mesh = pools[shape];
+            sites.push({ x, z, yaw, width, length, shape });
+            marker.position.set(x, .055, z);
+            marker.rotation.y = yaw;
+            marker.scale.set(width, 1, length);
+            marker.updateMatrix();
+            mesh.setMatrixAt(mesh.count++, marker.matrix);
           }
-          sites.forEach(({x,z,seed}, i) => {
-            marker.position.set(x, .055, z); marker.scale.set(.6 + seed, 1, .45 + seed * .6);
-            marker.updateMatrix(); pools.setMatrixAt(i, marker.matrix);
-          });
-          pools.instanceMatrix.needsUpdate = true;
+          pools.forEach(mesh => { mesh.instanceMatrix.needsUpdate = true; });
         }
-        pools.count = sites.length;
         poolMaterial.opacity = wet * .67;
       }
-      const foot = pools.visible && [player, dog].find(p => p && p.y < .3 && sites.some(s => Math.hypot(s.x - p.x, s.z - p.z) < .65));
+      const foot = showPools && [player, dog].find(p => p && p.y < .3 && sites.some(site => inPuddle(p, site)));
       if (foot && !stepped) { rings.position.set(foot.x, .075, foot.z); splash = .36; }
       stepped = !!foot;
       splash = Math.max(0, splash - dt);
-      rings.visible = pools.visible && splash > 0;
+      rings.visible = showPools && splash > 0;
       rings.scale.setScalar(1 + (.36 - splash) * 8);
       rings.material.opacity = splash * 2;
     },
