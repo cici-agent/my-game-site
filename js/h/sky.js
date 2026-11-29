@@ -53,12 +53,12 @@ function sample(h) {
 export function createSky({ scene, sun, hemi, clouds = [], cloudMat, center = () => new THREE.Vector3() }) {
   // 天空球：上下两种颜色渐变 + 太阳那边的光晕
   const uni = { top: { value: C(0x5eaefc) }, bot: { value: C(0xe8f6ff) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: C(0xffffff) } };
-  Object.assign(uni, { cloudMode: { value: 0 }, cloudTime: { value: 0 }, night: { value: 0 } });
+  Object.assign(uni, { cloudMode: { value: 0 }, stormCloud: { value: 0 }, cloudTime: { value: 0 }, night: { value: 0 } });
   const skyMat = new THREE.ShaderMaterial({
     uniforms: uni, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `uniform vec3 top; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 glow;
-      uniform float cloudMode; uniform float cloudTime; uniform float night; varying vec3 vP;
+      uniform float cloudMode; uniform float stormCloud; uniform float cloudTime; uniform float night; varying vec3 vP;
       float hash(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * .1031);
         q += dot(q, q.yzx + 33.33);
@@ -83,14 +83,17 @@ export function createSky({ scene, sun, hemi, clouds = [], cloudMat, center = ()
           vec2 p = view.xz * 3.1 / (h + .32) + vec2(cloudTime * .055, cloudTime * .013);
           float shape = cloudNoise(p);
           float dense = smoothstep(.95, 1.95, cloudMode);
-          float patches = smoothstep(.42, .58, shape);
+          float patches = smoothstep(.42 - stormCloud * .16, .58 - stormCloud * .12, shape);
           float layer = mix(patches, .96, dense) * min(1.0, cloudMode);
           vec3 whiteCloud = mix(vec3(.49,.56,.65), vec3(.97,.98,1.), smoothstep(.34,.66,shape));
           vec3 grayCloud = mix(vec3(.31,.37,.43), vec3(.73,.76,.79), smoothstep(.23,.8,shape));
           vec3 cloud = mix(whiteCloud, grayCloud, dense);
+          vec3 storm = mix(vec3(.135,.17,.23), vec3(.46,.51,.58), smoothstep(.24,.8,shape));
+          cloud = mix(cloud, storm, min(1.0, stormCloud * 1.6));
           cloud = mix(cloud, cloud * .24 + vec3(.014,.024,.055), night);
           c = mix(c, cloud, layer * smoothstep(-.12,.11,view.y));
-          c = mix(c, mix(vec3(.62,.68,.73), vec3(.074,.098,.17), night), dense * (1.0 - smoothstep(-.10,.45,view.y)));
+          vec3 horizon = mix(vec3(.62,.68,.73), vec3(.36,.42,.50), stormCloud);
+          c = mix(c, mix(horizon, vec3(.074,.098,.17), night), dense * (1.0 - smoothstep(-.10,.45,view.y)));
         }
         gl_FragColor = vec4(c, 1.0);
       }`,
@@ -118,12 +121,14 @@ export function createSky({ scene, sun, hemi, clouds = [], cloudMat, center = ()
   const flies = new THREE.Points(fg, flyMat); scene.add(flies);
   let flyCenter = null;
 
-  let t = 0, cover = 0;
-  function update(dt, weatherCover = 0) {
+  let t = 0, cover = 0, stormShade = 0;
+  function update(dt, weatherCover = 0, stormCover = 0) {
     t += dt;
     const h = gameHour(), d = darkness(h), k = sample(h);
     cover += (weatherCover - cover) * Math.min(1, dt * 2);
+    stormShade += (stormCover - stormShade) * Math.min(1, dt * 2);
     uni.cloudMode.value = cover;
+    uni.stormCloud.value = stormShade;
     uni.cloudTime.value = t;
     uni.night.value = d;
     uni.top.value.copy(k.top); uni.bot.value.copy(k.bot); uni.glow.value.copy(k.glow);

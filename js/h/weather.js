@@ -5,9 +5,9 @@ export const WEATHER = {
   cloudy: { name: '多云', icon: '⛅', light: .87, clouds: 0, cover: 1, sun: .78, drying: .8 },
   overcast: { name: '阴天', icon: '☁️', light: .81, clouds: 0, cover: 2, sun: .20, drying: .7 },
   fog: { name: '雾天', icon: '🌫️', light: .74, clouds: .9, fog: 31, drying: .8 },
-  rain: { name: '小雨', icon: '🌧️', light: .66, clouds: 1, rain: .32 },
-  heavy: { name: '大雨', icon: '🌧️', light: .51, clouds: 1, rain: .68 },
-  storm: { name: '雷雨', icon: '⛈️', light: .38, clouds: 1, rain: 1, fog: 130 },
+  rain: { name: '小雨', icon: '🌧️', light: .66, clouds: 0, cover: 1, stormCloud: .38, sun: .45, rain: .32 },
+  heavy: { name: '大雨', icon: '🌧️', light: .51, clouds: 0, cover: 1.65, stormCloud: .72, sun: .23, rain: .68 },
+  storm: { name: '雷雨', icon: '⛈️', light: .38, clouds: 0, cover: 2, stormCloud: 1, sun: .12, rain: 1, fogStart: 35, fog: 175 },
 };
 const rotation = ['clear','cloudy','rain','overcast','fog','clear','heavy','cloudy','storm','clear'];
 const interval = 8 * 60 * 1000;
@@ -77,7 +77,7 @@ export function createWeather({ scene, sun, hemi, clouds, sheltered, puddleSite 
       const state = this.current, rain = state.rain || 0;
       const blend = Math.min(1, dt * 1.4);
       light += (state.light - light) * blend;
-      fogNear += ((overview ? 320 : state.fog ? 5 : rain ? 95 : 320) - fogNear) * blend;
+      fogNear += ((overview ? 320 : state.fogStart ?? (state.fog ? 5 : rain ? 95 : 320)) - fogNear) * blend;
       fogFar += ((overview ? 820 : state.fog || (rain ? 360 : 820)) - fogFar) * blend;
       scene.fog.near = fogNear; scene.fog.far = fogFar;
       scene.fog.color.lerp(gray, (1 - light) * .8);

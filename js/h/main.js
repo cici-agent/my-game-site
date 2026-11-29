@@ -2166,7 +2166,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
   clouds.forEach(c => { c.position.x += c.userData.v * dt; if (c.position.x > 560) c.position.x = -560; });
-  sky.update(dt, weather.current.cover);
+  sky.update(dt, weather.current.cover, weather.current.stormCloud);
   weather.update(dt, t, player.pos, dog.has ? dog.pos : null, overview);
   garden.update(dt, weather.current.rain, weather.current.drying);
   updateStream(t, player.pos, overview);
