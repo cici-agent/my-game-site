@@ -204,5 +204,7 @@ export function createStore({ scene, x, z, face, buildAvatar, kind, decor = null
     const ins = ppos && inside(ppos); fade += ((ins ? .08 : 1) - fade) * Math.min(1, dt * 5); roof.visible = fade > .1;
     roof.traverse(o => { if (o.isMesh) { o.material.opacity = fade; o.castShadow = fade > .5; } });
   }
-  return { kind, name: S.name, near, collide, update, inside, atEntrance, tub: kind === 'pet' ? world(W - 2, 2.4) : null, front: () => world(0, -.4), door: () => world(0, D + 2) };
+  return { kind, name: S.name, near, collide, update, inside, atEntrance,
+    careWalk: kind === 'pet' ? [[-2.9, .35], [-2.9, 4.5], [2.9, 4.5], [2.9, .35]].map(([x, z]) => world(x, z)) : null,
+    tub: kind === 'pet' ? world(W - 2, 2.4) : null, front: () => world(0, -.4), door: () => world(0, D + 2) };
 }

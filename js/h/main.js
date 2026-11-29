@@ -484,7 +484,7 @@ const stamina = createStamina();
 // 🐶 宠物狗（用户定的：要非常可爱呆萌；饿了自己去狗盆吃；不饿自己玩；忠诚度高帮你看菜园）
 const dog = createDog({ scene, isNight: () => darkness() > .55, groundAt: p => house.groundAt(p), collide: p => { house.collide(p, .35); garden.collide(p, .35); plotFenceCollide(p, .35); dog.collideYard(p, .3); },
   guardSpot: () => { const [x, z] = garden.gateWorld(); return { x, z }; }, homeCenter: () => ({ x: homePlot.x, z: homePlot.z }), homeR: homePlot.size * .72,
-  notify: m => toast(m), onFrisbeeBack: () => {
+  notify: m => toast(m), canVisit: p => petStore.inside(p), onFrisbeeBack: () => {
     if (!garden.bag.add('frisbee',1)) return false;
     garden.saveVisit(); renderBag(); toast('🥏 小狗把飞盘叼回来了！'); return true;
   } });
@@ -1443,28 +1443,56 @@ function askDogName(isNew) {
 }
 const [bathX, bathZ] = petStore.tub;
 const tub = { x: bathX, z: bathZ };
-const attendant = buildAvatar('chef');
+const attendant = buildAvatar('explorer');
+const uniform = mat(0x368987);
+attendant.rig.body.material = uniform;
+attendant.rig.armL.children[0].material = uniform;
+attendant.rig.armR.children[0].material = uniform;
+const careBadge = new THREE.Mesh(new THREE.CircleGeometry(.07, 12), mat(0xffefd3));
+careBadge.position.set(.17, .08, .37);
+attendant.rig.body.add(careBadge);
 attendant.root.visible = false;
 scene.add(attendant.root);
+const attendantHand = new THREE.Vector3();
+const caretaker = { pos: attendant.root.position, hand: attendantHand };
+let careStop = 0, carePause = 0;
 function updateAttendant(dt, t) {
-  const visible = !!dog.boarding && dog.boarding.until > Date.now();
+  const booking = dog.boarding;
+  const visible = !!booking && booking.until > Date.now();
+  const pos = caretaker.pos;
   if (visible && !attendant.root.visible) {
     const [x, z] = petStore.front();
-    attendant.root.position.set(x, 0, z);
+    pos.set(x, 0, z);
+    careStop = 0;
+    carePause = 0;
   }
   attendant.root.visible = visible;
-  if (!visible) return;
-  const dx = dog.pos.x - attendant.root.position.x;
-  const dz = dog.pos.z - attendant.root.position.z;
-  const distance = Math.hypot(dx, dz);
-  const step = Math.min(dt * 2, Math.max(0, distance - 1.15));
-  if (step > 0) {
-    attendant.root.position.x += dx / distance * step;
-    attendant.root.position.z += dz / distance * step;
+  if (!visible) return null;
+  const withOwner = dog.visiting(player.pos);
+  let step = 0, dx = dog.pos.x - pos.x, dz = dog.pos.z - pos.z;
+  if (!withOwner && !booking.route?.length) {
+    const [x, z] = petStore.careWalk[careStop];
+    const distance = Math.hypot(x - pos.x, z - pos.z);
+    if (carePause > 0) carePause -= dt;
+    else if (distance < .2) {
+      carePause = 1.8;
+      careStop = (careStop + 1) % petStore.careWalk.length;
+    } else if (Math.hypot(dx, dz) < 3.6) {
+      dx = x - pos.x;
+      dz = z - pos.z;
+      step = Math.min(distance, dt * 1.9);
+      pos.x += dx / distance * step;
+      pos.z += dz / distance * step;
+    }
   }
-  if (distance > .05) attendant.root.rotation.y = Math.atan2(dx, dz);
-  attendant.animate(dt, step > 0 ? .6 : 0, false, false);
-  if (!step) attendant.rig.armR.rotation.x = -.65 - Math.sin(t * 3) * .22;
+  if (Math.hypot(dx, dz) > .05) {
+    const yaw = Math.atan2(dx, dz) - attendant.root.rotation.y;
+    attendant.root.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * Math.min(1, dt * 8);
+  }
+  attendant.animate(dt, step > 0 ? .58 : 0, false, false);
+  attendant.rig.armR.rotation.x = step ? -.35 : withOwner ? -.12 : -.55 + Math.sin(t * 2) * .12;
+  attendant.rig.handR.getWorldPosition(attendantHand);
+  return withOwner || booking.route?.length ? null : caretaker;
 }
 
 function boardingStatus() {
@@ -1499,6 +1527,10 @@ $('dogClose').onclick = () => {
   $('dogPanel').hidden = true;
   $('dogHud').setAttribute('aria-expanded', 'false');
 };
+$('dogVisit').onclick = () => {
+  $('dogFeedback').textContent = dog.visit(player.pos);
+  renderDogHud(true);
+};
 $('dogRename').onclick = () => askDogName(false);
 $('dogLead').onclick = () => { $('dogFeedback').textContent = toggleLead(); renderDogHud(true); };
 $('dogCall').onclick = () => {
@@ -1526,11 +1558,12 @@ function renderDogHud(now) {
   const el = $('dogHud'); el.style.display = dog.has || dog.died ? '' : 'none';
   if (!dog.has) { $('dogPanel').hidden = true; el.textContent = dog.died ? dog.name + '因长期挨饿去世了' : ''; return; }
   el.textContent = `🐶 ${dog.name} 🍖 ${Math.round(dog.full)}% · ❤️ ${Math.round(dog.loyal)} · ${dog.condition}`;
-  if (dog.boarding) el.textContent = '🐾 ' + dog.name + ' · ' + boardingStatus();
+  if (dog.boarding) el.textContent = '🐾 ' + dog.name + ' · ' + (dog.visiting(player.pos) ? '正在陪玩' : boardingStatus());
   else if (dog.bath) el.textContent = dog.bath.stage === 'ready' ? '🛁 洗好了 · 接狗或让它跑回来' : '🛁 ' + bathHint();
   else if (dog.returning) el.textContent = '🐾 小狗正在跑回来';
   else el.textContent += dog.leading ? ' · 已牵住 · 训练小狗' : ' · 训练小狗';
   $('dogCall').textContent = dog.bath?.stage === 'ready' ? '让它跑回来' : '唤小狗过来';
+  $('dogVisit').hidden = !dog.boarding;
   $('dogLead').textContent = dog.leading ? '松开狗链' : '牵住小狗';
   $('dogReward').disabled = !dog.canReward || !dog.near(player.pos);
   $('dogTitle').textContent = dog.name + ' · 飞盘练习 ' + (dog.skills.fetch || 0) + '/' + MASTERY;
@@ -1610,7 +1643,7 @@ function renderShop() {
       return `<option value="${days}" ${days === boardingDays ? 'selected' : ''}>${days} 天 · ${days * BOARDING_PRICE} 菜币</option>`;
     }).join('');
     $('shopList').insertAdjacentHTML('beforeend', `<div class="row boarding">
-      <span class="ic">🐾</span><span class="nm">预约寄养<small>${dog.boarding ? boardingStatus() : '带小狗到店门口或柜台。费用从家园菜币扣除，店员包喂食、洗澡和治疗。'}</small></span>
+      <span class="ic">🐾</span><span class="nm">预约寄养<small>${dog.boarding ? boardingStatus() : '带小狗到店门口或柜台。费用从家园菜币扣除，店员会带狗散步，也包喂食、洗澡和治疗。寄养期间可以到店陪玩。'}</small></span>
       <select id="boardingDays" aria-label="寄养天数">${choices}</select>
       <button data-care="board" ${dog.has ? '' : 'disabled'}>${dog.boarding ? '续费' : '确认寄养'}</button>
       ${dog.boarding ? '<button data-care="pickup">接小狗</button>' : ''}
@@ -1969,8 +2002,8 @@ renderer.setAnimationLoop(() => {
   if (dog.leading && !garden.bag.count('leash')) dog.releaseLead();
   const bathStage = dog.bath?.stage;
   const boardingReminded = dog.boarding?.reminded;
-  dog.update(dt, player.pos, player.face);
-  updateAttendant(dt, t);
+  const guide = updateAttendant(dt, t);
+  dog.update(dt, player.pos, player.face, guide);
   if (shopOpen && curShop === 'pet') {
     if (bathStage !== dog.bath?.stage) {
       $('careReceipt').textContent = bathHint(); renderShop();

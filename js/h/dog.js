@@ -82,7 +82,7 @@ function emoteSprite() {
   return sp;
 }
 
-export function createDog({ scene, isNight = () => false, groundAt = () => 0, collide = () => {}, guardSpot = () => null, homeCenter = () => null, homeR = 38, notify = () => {}, onFrisbeeBack = () => {} }) {
+export function createDog({ scene, isNight = () => false, groundAt = () => 0, collide = () => {}, guardSpot = () => null, homeCenter = () => null, homeR = 38, notify = () => {}, canVisit = () => true, onFrisbeeBack = () => {} }) {
   let st = null;
   try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= { has: false };
@@ -139,13 +139,13 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
   const CHN = 16, chainGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: CHN }, () => new THREE.Vector3()));
   const chainLine = new THREE.Line(chainGeo, new THREE.LineBasicMaterial({ color: 0x7d8691 })); chainLine.frustumCulled = false; chainLine.visible = false; scene.add(chainLine);
   const collar = new THREE.Vector3();
-  function drawChain(owner) {
-    const anchor = st.chain || (st.leading && owner);
+  function drawChain(owner, caretakerHand) {
+    const anchor = st.chain || caretakerHand || (st.leading && owner);
     chainLine.visible = !!anchor && D.root.visible; stake.visible = !!st.chain && !st.chain.k;
     if (!chainLine.visible) return;
     if (st.chain && !st.chain.k) stake.position.set(st.chain.x, groundAt({ x: st.chain.x, z: st.chain.z, y: 0 }), st.chain.z);
     D.body.updateWorldMatrix(true, false); collar.set(0, .6, .25).applyMatrix4(D.body.matrixWorld);
-    const ax = anchor.x, az = anchor.z, ay = st.leading ? owner.y + .85 : groundAt(anchor) + .42, slack = .12;
+    const ax = anchor.x, az = anchor.z, ay = caretakerHand ? caretakerHand.y : st.leading ? owner.y + .85 : groundAt(anchor) + .42, slack = .12;
     const pa = chainGeo.attributes.position;
     for (let i = 0; i < CHN; i++) { const t = i / (CHN - 1); pa.setXYZ(i, ax + (collar.x - ax) * t, ay + (collar.y - ay) * t - Math.sin(t * Math.PI) * slack, az + (collar.z - az) * t); }
     pa.needsUpdate = true;
@@ -173,7 +173,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     frisState = null; fris.visible = false; mode = 'idle'; save();
     notify('🥏 飞盘落在地上了，走近按 E 可以捡起来。');
   }
-  let rewardCommand = null, rewardUntil = 0;
+  let rewardCommand = null, rewardUntil = 0, visitUntil = 0;
   let commandMotion = null, currentCommandPose = neutralDogPose;
 
   // ---------- 行为 ----------
@@ -225,7 +225,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     return d;
   }
 
-  function update(dt, ppos, pface) {
+  function update(dt, ppos, pface, caretaker = null) {
     const now = Date.now();
     const elapsed = settleBoarding(st, lastFrame, now);
     lastFrame = now;
@@ -266,7 +266,9 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     const dP = dist2(pos, ppos);
     if (frisState) mode = frisState === 'mouth' ? 'return' : 'fetch';
     else if (st.boarding) {
-      mode = 'boarding';
+      const playing = api.visiting(ppos);
+      const performing = commandMotion && mode === commandMotion.command + 'Command';
+      if (!playing || !performing) mode = playing ? 'visit' : 'boarding';
       if (now >= st.boarding.until && !st.boarding.reminded) {
         st.boarding.reminded = true;
         save();
@@ -284,9 +286,14 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
         if (route?.length && runTo(route[0].x, route[0].z, 4, dt) < .18) {
           route.shift();
           save();
+        } else if (!route?.length && caretaker && dist2(pos, caretaker.pos) > 1.25) {
+          runTo(caretaker.pos.x, caretaker.pos.z, 3.8, dt);
         }
         break;
       }
+      case 'visit':
+        if (dP > 1.4) runTo(ppos.x, ppos.z, 2.8, dt);
+        break;
       case 'bath': {
         const bath = st.bath;
         if (bath.stage === 'entering' && runTo(bath.x, bath.z, 2.6, dt) < .08) {
@@ -399,7 +406,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     D.head.rotation.z = tilt;
     D.head.rotation.x = mode === 'eat' ? .5 + Math.sin(t0 * 12) * .12 : mode === 'sniff' ? .45 + Math.sin(t0 * 20) * .05 : mode === 'beg' ? -.15 : 0;
     D.tongue.visible = moving > 4 || mode === 'sit' || mode === 'circle';
-    D.body.rotation.x = mode === 'sit' || mode === 'guard' ? -.35 : mode === 'eat' || mode === 'sniff' ? .12 : 0;
+    D.body.rotation.x = mode === 'sit' || mode === 'guard' || (mode === 'visit' && !moving) ? -.35 : mode === 'eat' || mode === 'sniff' ? .12 : 0;
     D.body.rotation.z = 0; D.body.position.x = 0;
     // 睡觉：趴下、前腿往前伸、闭眼、尾巴不摇
     const zz = mode === 'sleep';
@@ -419,7 +426,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     }
     D.shadow.position.y = .02 - D.body.position.y;
     if (frisState === 'mouth') { const hp = new THREE.Vector3(0, .72, .72).applyEuler(D.root.rotation).multiplyScalar(1.15).add(pos); fris.position.copy(hp); fris.rotation.set(.1, face, .18); }
-    drawChain(ppos);
+    drawChain(ppos, st.boarding && mode === 'boarding' && !st.boarding.route?.length ? caretaker?.hand : null);
     if (emoteT > 0) { emoteT -= dt; emote.position.y = 1.55 + Math.sin(t0 * 4) * .05; if (emoteT <= 0) emote.visible = false; }
     if (Math.floor(t0) % 5 === 0 && Math.floor(t0 - dt) % 5 !== 0) save();
   }
@@ -427,10 +434,18 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
   // ---------- 主人跟它互动 ----------
   const api = {
     get boarding() { return st.has && st.boarding; },
+    visiting(owner) { return !!st.boarding && visitUntil > Date.now() && canVisit(owner) && dist2(pos, owner) < 4; },
+    visit(owner) {
+      if (!api.near(owner) || (st.boarding && !canVisit(owner))) return '到狗狗身边，就能陪它玩。';
+      if (st.boarding?.route?.length) return '等店员把它带进店，再陪它玩。';
+      if (st.boarding) visitUntil = Date.now() + 15000;
+      return api.pet();
+    },
     board(owner, days, wallet, route) {
       if (!st.boarding && (!st.has || !D.root.visible || st.chain || dist2(pos, owner) > 3)) return false;
       const pendingRoute = st.boarding?.route ?? route;
       if (st.bath || st.returning || frisState || !bookBoarding(st, days, Date.now(), wallet)) return false;
+      visitUntil = 0;
       st.boarding.route = pendingRoute;
       st.leading = false;
       rewardCommand = null;
@@ -440,6 +455,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     pickUpBoarding(owner) {
       if (!st.has || !st.boarding || dist2(owner,pos) > 3) return false;
       st.boarding = null;
+      visitUntil = 0;
       mode = 'idle';
       save();
       return true;
@@ -448,7 +464,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     get canReward() { return !!rewardCommand && Date.now() <= rewardUntil; },
     get skills() { return st.skills; }, get returning() { return !!st.returning; },
     lead(owner) {
-      if (!api.near(owner) || st.chain || st.bath || frisState || st.returning) return false;
+      if (!api.near(owner) || st.boarding || st.chain || st.bath || frisState || st.returning) return false;
       st.leading = true; save(); return true;
     },
     releaseLead() { if (st.leading) { st.leading = false; mode = 'idle'; save(); } },
@@ -472,6 +488,8 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     },
     train(command, owner) {
       if (!Object.hasOwn(commands,command) || !api.near(owner) || st.bath || frisState || st.returning) return '先走到空闲的小狗身边训练。';
+      if (st.boarding && (st.boarding.route?.length || !canVisit(owner))) return '等店员把它带进店，再到它身边训练。';
+      if (st.boarding) visitUntil = Date.now() + 15000;
       const success = practice(st.skills, command);
       rewardCommand = success ? command : null; rewardUntil = Date.now() + 10000;
       if (success) commandMotion = { command, elapsed: 0, from: currentCommandPose };
@@ -525,7 +543,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       if (ex < ez) lx = Math.sign(lx || 1) * hw; else lz = Math.sign(lz || 1) * hd;
       p.x = k.x + lx * c + lz * s; p.z = k.z - lx * s + lz * c;
     },
-    near(p) { return st.has && !st.boarding && D.root.visible && dist2(pos, p) < 2.2; },
+    near(p) { return st.has && D.root.visible && dist2(pos, p) < 2.2; },
     nearBowl(p) { return st.bowl && dist2(st.bowl, p) < 1.6; },
     status() { return `饱 ${Math.round(st.full)}% · 忠诚 ${Math.round(st.loyal)}${st.loyal >= 70 ? ' ❤️' : ''}`; },
     moodText() {
