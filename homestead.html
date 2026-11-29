@@ -191,6 +191,8 @@
   #mayorVisit form { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
   #mayorVisit select { max-width: 65%; }
   #mayorClose { float: right; }
+  #mayorErrand { border-top: 1px solid #d4bd99; margin-top: 16px; padding-top: 12px; }
+  #mayorErrand p { margin: 6px 0; }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
@@ -218,6 +220,11 @@
   <select id="mayorGift" aria-label="从背包选择一份礼物"></select>
   <input id="mayorCoins" type="number" aria-label="赠送金币数量" min="1" step="1" value="1" hidden>
   <button id="mayorGive">送出一份</button>
+  <section id="mayorErrand" aria-labelledby="mayorErrandTitle">
+    <strong id="mayorErrandTitle">村长委托</strong>
+    <p id="mayorErrandDetail" role="status"></p>
+    <button id="mayorErrandAction" aria-describedby="mayorErrandDetail"></button>
+  </section>
 </dialog>
 <div id="bag"></div>
 <button class="round-btn" id="actBtn">操作</button>

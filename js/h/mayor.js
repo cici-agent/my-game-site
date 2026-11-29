@@ -1,5 +1,30 @@
 // 关系和背包一起保存在同一份家园存档里。
 const SEEDS = ['seed_radish', 'seed_lettuce', 'seed_carrot'];
+const ERRANDS = [
+  { crop: 'radish', count: 3, reward: 9 },
+  { crop: 'lettuce', count: 3, reward: 12 },
+  { crop: 'carrot', count: 3, reward: 15 },
+];
+
+export function mayorErrand(state, day) {
+  if (state.errandDoneDay === day) return null;
+  return ERRANDS[(state.errandDay ?? day) % ERRANDS.length];
+}
+
+export function doMayorErrand({ state, day, bag, wallet }) {
+  const errand = mayorErrand(state, day);
+  if (!errand) return 'completed';
+  if (state.errandDay == null) {
+    state.errandDay = day;
+    return 'accepted';
+  }
+  if (!bag.take(errand.crop, errand.count)) return 'missing';
+  delete state.errandDay;
+  state.errandDoneDay = day;
+  state.points++;
+  wallet.add(errand.reward);
+  return 'delivered';
+}
 
 export function visitMayor({ state, bag, chest, day, gift, takeGift = key => bag.take(key, 1), random = Math.random }) {
   let accepted = false;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildAvatar } from '../p/avatar.js';
 import { L, createLayout, ribbon } from './layout.js';
-import { visitMayor } from './mayor.js';
+import { doMayorErrand, mayorErrand, visitMayor } from './mayor.js';
 import { createGarden, CROPS, LEVELS, itemInfo, chooseSide, inGarden, plotToWorld, worldToPlot } from './garden.js';
 import { createHouse, inHouse, HOUSE_NAMES } from './house.js';
 import { createGate, fenceMaterial, PEN_FENCE } from './gate.js';
@@ -884,6 +884,23 @@ function updateGiftButton() {
   $('mayorGive').disabled = sendingGift || !$('mayorGift').value || (gold && !valid);
   $('mayorGive').textContent = gold && valid ? '送 ' + amount + ' 金币' : '送出一份';
 }
+function renderMayorErrand(day) {
+  const state = garden.mayorFriendship;
+  const errand = mayorErrand(state, day);
+  const detail = $('mayorErrandDetail'), button = $('mayorErrandAction');
+  button.hidden = !errand;
+  if (!errand) {
+    detail.textContent = '今天的委托已完成。下个村庄日再来看看吧！';
+    return;
+  }
+  const accepted = state.errandDay != null;
+  const carried = garden.bag.count(errand.crop);
+  detail.textContent = `村里的厨房需要 ${errand.count} 个${itemInfo(errand.crop).name}，送来可领 ${errand.reward} 菜币。`
+    + (accepted ? ` 背包进度 ${Math.min(carried, errand.count)}/${errand.count}` : '');
+  button.disabled = accepted && carried < errand.count;
+  button.textContent = accepted ? '交付蔬菜' : '接下委托';
+}
+
 function refreshVisit() {
   const state = garden.mayorFriendship;
   giftMenuDay = villageDay();
@@ -907,7 +924,24 @@ function refreshVisit() {
   menu.disabled = sendingGift || !menu.value || pending?.user === ME.user.id;
   $('mayorCoins').disabled = sendingGift || pending?.user === ME.user.id;
   updateGiftButton();
+  renderMayorErrand(giftMenuDay);
 }
+
+$('mayorErrandAction').onclick = () => {
+  if (!$('mayorVisit').open || !mayor.near(player.pos)) return;
+  const state = garden.mayorFriendship, day = villageDay();
+  const errand = mayorErrand(state, day);
+  const result = doMayorErrand({ state, day, bag: garden.bag, wallet: garden.wallet });
+  if (result === 'accepted') {
+    garden.saveVisit();
+    logMayorLine('assistant', '谢谢你帮忙！收齐了带到镇政府来找我。');
+  } else if (result === 'delivered') {
+    logMayorLine('assistant', `这些菜够厨房用啦！这是答应给你的 ${errand.reward} 菜币。`);
+    renderBag();
+    renderMoney();
+  }
+  refreshVisit();
+};
 
 function finishVisit(day, gift, takeGift) {
   const result = visitMayor({ state: garden.mayorFriendship, bag: garden.bag, chest: garden.chest, day, gift, takeGift });
@@ -990,7 +1024,7 @@ $('mayorGive').onclick = async () => {
 $('mayorClose').onclick = () => $('mayorVisit').close();
 function mayorPrompt() {
   if (!mayor.near(player.pos)) return null;
-  return metMayor ? { label: '🏛️ 拜访村长', sub: '聊聊近况，或送一份礼物', can: true } : { label: '🏛️ 和镇长说话：领一块空地', sub: '镇长会分给你一块没人住的空地', can: true };
+  return metMayor ? { label: '🏛️ 拜访村长', sub: '聊天、送礼或查看委托', can: true } : { label: '🏛️ 和镇长说话：领一块空地', sub: '镇长会分给你一块没人住的空地', can: true };
 }
 let claimingHome = false;
 function mayorAction() {
