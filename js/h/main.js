@@ -1138,10 +1138,19 @@ const petStore = shops.find(store => store.kind === 'pet');
 function teleport(destination) {
   if (sleeping || chestOpen || shopOpen || $('mayorVisit').open || $('nameUI').classList.contains('show')) return;
   if (destination === 'home' && !metMayor) return toast('🏛️ 先去镇政府找镇长领一块空地');
-  if (stamina.value <= TP_MIN) return toast(`💪 体力要超过 ${TP_MIN} 才能传送（现在 ${Math.floor(stamina.value)}）`);
+  const testStream = destination === 'stream';
+  if (testStream && ME?.profile?.role !== 'admin') return;
+  if (!testStream && stamina.value <= TP_MIN) return toast(`💪 体力要超过 ${TP_MIN} 才能传送（现在 ${Math.floor(stamina.value)}）`);
 
   let x, z, facing, label;
-  if (destination === 'pet') {
+  if (testStream) {
+    x = streamAccess.x;
+    z = streamAccess.z;
+    while (byStream(x, z, .8)) x += .25;
+    facing = -Math.PI / 2;
+    label = '小溪岸边';
+    $('dbg').classList.remove('open');
+  } else if (destination === 'pet') {
     [x, z] = petStore.door();
     const [counterX, counterZ] = petStore.front();
     facing = Math.atan2(counterX - x, counterZ - z);
@@ -1156,9 +1165,9 @@ function teleport(destination) {
     facing = plazaAngle + Math.PI;
     label = '中心广场';
   }
-  const cost = 32 + Math.floor(Math.random() * 7);
+  const cost = testStream ? 0 : 32 + Math.floor(Math.random() * 7);
   dog.releaseLead();
-  stamina.set(stamina.value - cost);
+  if (cost) stamina.set(stamina.value - cost);
   if (loose.led) loose.unlead();
   player.pos.set(x, 0, z);
   player.vy = 0;
@@ -1167,11 +1176,12 @@ function teleport(destination) {
   const flash = $('tpFlash');
   flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
   renderSta();
-  toast(`✨ 已到${label}（体力 −${cost}）`);
+  toast(`✨ 已到${label}${cost ? `（体力 −${cost}）` : ''}`);
 }
 $('tpBtn').onclick = () => teleport('home');
 $('tpPlazaBtn').onclick = () => teleport('plaza');
 $('tpPetBtn').onclick = () => teleport('pet');
+$('dbgStream').onclick = () => teleport('stream');
 // ---------- 🪢 跑出来的动物、牵绳（用户说：门开着动物会跑出来；用牵绳牵回去） ----------
 const HOMES = { chicken: coop, cow: cows, sheep, pig: pigs, duck: ducks };
 const homeNameOf = k => k === 'chicken' ? coop.name : HOMES[k].homeName;
