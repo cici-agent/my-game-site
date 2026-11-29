@@ -15,7 +15,7 @@ import { createPond, inPond, CRITTER } from './pond.js';
 import { createBirds, createButterflies } from './birds.js';
 import { createLoose } from './loose.js';
 import { BUCKET_CAPACITY, IRRIGATORS, tankCapacity } from './irrigation.js';
-import { byStream, streamAccess, createStream, streamBobber, streamDepth } from './stream.js';
+import { byStream, streamAccess, createStream, createRiverCrossings, streamBobber, streamDepth } from './stream.js';
 import { createNet, createNeighbors, DOG_RANGE } from './neighbors.js';
 import { createGrill, createCooker, RECIPES, COOKED_FOOD, FUEL, STOVES, grillSpot } from './cook.js';
 import { createRanch, pastureSpots, inPasture, RANCH_FEED, feedFor } from './ranch.js';
@@ -151,6 +151,8 @@ function flat(geo, m, x = 0, z = 0, rotZ = 0) {
 
 // ---------- 草地（深浅不一的绿色） ----------
 {
+  const horizon = flat(new THREE.PlaneGeometry(3000, 3000), mat(0x75bd4c));
+  horizon.position.y = -.04;
   const geo = new THREE.PlaneGeometry(1800, 1800, 180, 180), pos = geo.attributes.position, cols = [];
   const a = new THREE.Color(0x78c150), b = new THREE.Color(0x93d463), c = new THREE.Color(0x5fa53f);
   for (let i = 0; i < pos.count; i++) {
@@ -193,6 +195,9 @@ for (let k = 0; k < 16; k++) {   // 放射状石板缝
 }
 
 const updateStream = createStream(scene);
+const bridgeHeight = createRiverCrossings(scene, [...LAY.roads,
+  ...LAY.lanes.filter(lane => lane.plotIds.every(id => activePlots.has(id - 1))),
+]);
 
 // ---------- 空地块：浅一点的草坪 + 一圈木栅栏（用户说：一竖一竖的木桩改成一整圈栅栏，门口有大栅栏门，能用钥匙锁） ----------
 const plotLawn = flatMat(0xa3db74, 2), plotBorder = flatMat(0x8cc462, 1);
@@ -1268,7 +1273,7 @@ const fishLine = new THREE.Line(fishLineGeo, new THREE.LineBasicMaterial({ color
 const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(.015, .03, 2.2, 6), mat(0x8a5a2b)); rodMesh.visible = false; scene.add(rodMesh);
 function fishAction(source = 'pond') {
   const stream = source === 'stream';
-  if (stream ? byStream(player.pos.x, player.pos.z, -.05) : inWater) { toast('🎣 走到岸上再钓'); return true; }
+  if (stream ? !bridgeHeight(player.pos) && byStream(player.pos.x, player.pos.z, -.05) : inWater) { toast('🎣 走到岸上再钓'); return true; }
   if (!fishing || fishing.source !== source) {
     const spot = stream ? streamBobber(player.pos) : pond.bobberSpot(player.pos);
     if (!spot) return false;
@@ -1286,7 +1291,7 @@ function fishAction(source = 'pond') {
 }
 function updateFishing(dt) {
   const on = !!fishing && selItem() === 'rod' && Math.hypot(player.pos.x - fishing.at.x, player.pos.z - fishing.at.z) < 2.5
-    && !(fishing.source === 'stream' && byStream(player.pos.x, player.pos.z, -.05));
+    && !(fishing.source === 'stream' && !bridgeHeight(player.pos) && byStream(player.pos.x, player.pos.z, -.05));
   if (fishing && !on) { fishing = null; }
   bobber.visible = fishLine.visible = rodMesh.visible = !!fishing; if (!fishing) return;
   fishing.t += dt;
@@ -1306,7 +1311,7 @@ function streamAction(item) {
   if (item !== 'rod' && item !== 'net') return false;
   if (!streamBobber(player.pos)) return false;
   if (item === 'rod') return fishAction('stream');
-  if (streamDepth(player.pos) < .12 || player.pos.y > .12) {
+  if (bridgeHeight(player.pos) || streamDepth(player.pos) < .12 || player.pos.y > .12) {
     toast('🥅 走进小河里，再用渔网捞鱼。'); return true;
   }
   if (performance.now() < nextNetCatch) {
@@ -1874,8 +1879,10 @@ function step(dt) {
   player.vy -= GRAV * dt; player.pos.y += player.vy * dt;
   // 脚下的高度：房子的地板、楼梯、二楼（上台阶时直接迈上去）
   // 鱼塘：水有深度，走进去会沉下去一截（用户说的）
-  const pondDepth = pond.depthAt(player.pos), riverDepth = pondDepth > 0 ? 0 : streamDepth(player.pos);
-  const wd = pondDepth || riverDepth, gy = wd > 0 ? -wd : house.groundAt(player.pos);
+  const deckHeight = bridgeHeight(player.pos);
+  const pondDepth = pond.depthAt(player.pos);
+  const riverDepth = pondDepth || deckHeight ? 0 : streamDepth(player.pos);
+  const wd = pondDepth || riverDepth, gy = wd > 0 ? -wd : Math.max(deckHeight, house.groundAt(player.pos));
   if (wd > .08 && !inWater) {
     if (pondDepth) pond.splash(player.pos.x, player.pos.z);
     toast('💦 扑通！走进水里了');
@@ -1994,13 +2001,13 @@ renderer.setAnimationLoop(() => {
   const streamNearby = !overview && !sleeping && !shopOpen && !chestOpen &&
     (streamTool === 'rod' || streamTool === 'net') && streamBobber(player.pos);
   if (streamNearby && streamTool === 'net') {
-    const canNet = streamDepth(player.pos) >= .12 && player.pos.y <= .12;
+    const canNet = !bridgeHeight(player.pos) && streamDepth(player.pos) >= .12 && player.pos.y <= .12;
     const label = canNet ? '用渔网捞鱼' : '走进小河再用渔网';
     pr.innerHTML = `<b>${canNet ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${label}</b>`;
     pr.classList.toggle('dim', !canNet); pr.classList.add('show');
     $('actBtn').textContent = label; $('actBtn').classList.toggle('show', canNet);
   } else if (streamNearby) {
-    const onBank = !byStream(player.pos.x, player.pos.z, -.05);
+    const onBank = !!bridgeHeight(player.pos) || !byStream(player.pos.x, player.pos.z, -.05);
     const current = fishing?.source === 'stream' ? fishing : null;
     const label = current?.phase === 'bite' ? '浮漂动了，收杆！' : current ? '等鱼上钩…' : '在小溪钓鱼';
     const hint = current?.phase === 'bite' ? '现在收杆' : '甩竿后等浮漂下沉，再收杆';
