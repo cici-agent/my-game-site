@@ -205,6 +205,15 @@ export function createStore({ scene, x, z, face, buildAvatar, kind, decor = null
     roof.traverse(o => { if (o.isMesh) { o.material.opacity = fade; o.castShadow = fade > .5; } });
   }
   return { kind, name: S.name, near, collide, update, inside, atEntrance,
-    careWalk: kind === 'pet' ? [[-2.9, .35], [-2.9, 4.5], [2.9, 4.5], [2.9, .35]].map(([x, z]) => world(x, z)) : null,
+    careWalk: kind === 'pet' ? [[2.7, 1.4], [0, 4.5], [0, D + 3.6]].map(([x, z]) => world(x, z)) : null,
+    practiceCenter: kind === 'pet' ? world(-5.65, -2.3) : null,
+    swimCourse: kind === 'pet' ? [[-3.7, 1.4], [-5.65, .15], [-5.65, -.9], [-6.65, -2.2], [-6.6, -3.45], [-4.7, -3.45], [-4.55, -2], [-5.65, -.9], [-5.65, .15]].map(([x, z], i) => {
+      const [wx, wz] = world(x, z);
+      return { x: wx, z: wz, swim: i >= 2 && i <= 7 };
+    }) : null,
+    inPracticePool(pos) {
+      const [lx, lz] = local(pos.x, pos.z);
+      return kind === 'pet' && Math.hypot((lx + 5.65) / 1.55, (lz + 2.3) / 1.85) < 1;
+    },
     tub: kind === 'pet' ? world(W - 2, 2.4) : null, front: () => world(0, -.4), door: () => world(0, D + 2) };
 }

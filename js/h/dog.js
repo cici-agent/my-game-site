@@ -7,11 +7,12 @@ import { buildKennel, KENNEL } from './kennel.js';
 import { commands, commandPose, neutralDogPose, practice, MASTERY, launchDisc, discAt } from './dog-play.js';
 import { createGate } from './gate.js';
 
-import { advanceCare, advanceAway, settleBoarding, bookBoarding, freshCare, careLabel, services, DIRTY_AFTER, MEAL, HUNGRY } from './dog-care.js';
+import { advanceCare, advanceAway, settleBoarding, bookBoarding, freshCare, careLabel, services, DIRTY_AFTER, MEAL, HUNGRY, SWIM_LESSON_PRICE } from './dog-care.js';
 
 const KEY = 'xcn_dog_v1';
 const LEASH = 3.5;   // 狗链长度（米）：拴上以后只能在这一圈里走
 const BOWL_MAX = 5;
+const DEEP_WATER = .29;
 export const DOG_NAMES = ['豆豆', '团子', '旺财', '布丁', '小黄'];
 
 // ---------- 小狗模型：大头、大眼睛、耷拉耳朵、短腿、摇尾巴、吐舌头 ----------
@@ -82,7 +83,7 @@ function emoteSprite() {
   return sp;
 }
 
-export function createDog({ scene, isNight = () => false, groundAt = () => 0, collide = () => {}, guardSpot = () => null, homeCenter = () => null, homeR = 38, notify = () => {}, canVisit = () => true, onFrisbeeBack = () => {} }) {
+export function createDog({ scene, isNight = () => false, groundAt = () => 0, collide = () => {}, guardSpot = () => null, homeCenter = () => null, homeR = 38, notify = () => {}, canVisit = () => true, water = null, lesson = null, onFrisbeeBack = () => {} }) {
   let st = null;
   try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= { has: false };
@@ -106,6 +107,10 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
   // ---------- 模型 ----------
   const D = buildDog(), emote = emoteSprite(); D.root.add(emote); emote.position.y = 1.55; D.root.visible = false; scene.add(D.root);
   pos = D.root.position; let face = 0;
+  const wake = new THREE.Mesh(new THREE.RingGeometry(.7, .77, 24), new THREE.MeshBasicMaterial({ color: 0xc9f7ef, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
+  wake.rotation.x = -Math.PI / 2;
+  wake.visible = false;
+  scene.add(wake);
   // 狗盆
   const bowlG = new THREE.Group(); bowlG.visible = false; scene.add(bowlG);
   { const bm = new THREE.MeshStandardMaterial({ color: 0x4f9de8, roughness: .5 });
@@ -178,9 +183,23 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
 
   // ---------- 行为 ----------
   const circ = new THREE.Vector3(); let entering = false, napT = 0, zzT = 0, fetchT = 0, circA = 0, air = false, vy = 0, jumpCd = 0, mode = 'idle', timer = 0, target = new THREE.Vector3(), emoteT = 0, t0 = 0, petCd = 0, moving = 0, whineT = 0, tilt = 0;
+  let crossing = null, escapeBank = null, waterMode = '', rescuing = false;
+  const nextStep = new THREE.Vector3();
+  const depth = p => water?.depth(p) || 0;
   const say = (e, dur = 2) => {};   // 用户说：动物、宠物头上不要显示状态（比如睡觉、开心、饿了）
   function spawnNear(p) { pos.set(p.x + 1.5, 0, p.z + 1.5); }
-  function adopt(name) { if (st.has) return false; Object.assign(st, { has: true, name: name || DOG_NAMES[Math.floor(Math.random() * DOG_NAMES.length)], full: 80, loyal: 10, care: freshCare(), skills: {}, bath: null, boarding: null, returning: false, leading: false, chain: null, location: null, died: false, bowl: st.bowl || null }); placed = false; lastFrame = Date.now(); save(); D.root.visible = true; mode = 'idle'; showKennel(); say('❤️', 3); return true; }
+  function adopt(name) {
+    if (st.has) return false;
+    Object.assign(st, {
+      has: true, name: name || DOG_NAMES[Math.floor(Math.random() * DOG_NAMES.length)], full: 80, loyal: 10,
+      care: freshCare(), skills: {}, bath: null, boarding: null, lesson: null, swims: false, waterRisk: null,
+      returning: false, leading: false, chain: null, location: null, died: false, deathCause: null,
+    });
+    crossing = escapeBank = null;
+    rescuing = false; waterMode = ''; placed = false; lastFrame = Date.now();
+    save(); D.root.visible = true; mode = 'idle'; showKennel(); say('❤️', 3);
+    return true;
+  }
 
   const dist2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   function pick(ppos) {
@@ -216,7 +235,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     else { mode = 'zoom'; const a = Math.random() * 6.28, d = st.chain ? LEASH : 8; target.set(ctr.x + Math.cos(a) * d, 0, ctr.z + Math.sin(a) * d); timer = 3; }   // 突然撒欢跑一圈
     if (st.loyal >= 70 && Math.random() < .3) say('❤️', 1.5);
   }
-  function runTo(tx, tz, speed, dt) {
+  function walkTo(tx, tz, speed, dt) {
     const dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz);
     if (d < .05) return d;
     const want = Math.atan2(dx, dz); let df = want - face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2;
@@ -225,11 +244,86 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     return d;
   }
 
+  function runTo(tx, tz, speed, dt, allowDeep = false) {
+    if (!water) return walkTo(tx, tz, speed, dt);
+    const goal = { x: tx, z: tz }, distance = dist2(pos, goal);
+    const here = depth(pos), there = depth(goal);
+    if (!st.swims && !allowDeep && !st.chain && there < DEEP_WATER) {
+      const side = water.side(goal);
+      if (crossing && crossing.side !== side) crossing = null;
+      if (!crossing && here < DEEP_WATER && water.side(pos) !== side) {
+        let best = Infinity;
+        for (const path of water.bridges) {
+          const points = water.side(path[0]) === side ? [...path].reverse() : path;
+          const cost = dist2(pos, points[0]) + dist2(points.at(-1), goal);
+          if (cost < best) { best = cost; crossing = { side, points, step: 0 }; }
+        }
+      }
+      if (crossing) {
+        const { points, step } = crossing, point = points[step];
+        if (walkTo(point.x, point.z, speed, dt) < .20) {
+          if (++crossing.step >= points.length) crossing = null;
+        }
+        return Math.max(distance, 2);
+      }
+    } else if (allowDeep || st.swims) crossing = null;
+    if (distance < .05) return distance;
+    const stride = Math.min(distance, dt * speed);
+    nextStep.set(pos.x + (tx - pos.x) * stride / distance, pos.y, pos.z + (tz - pos.z) * stride / distance);
+    if (st.swims && (here >= DEEP_WATER || depth(nextStep) >= DEEP_WATER)) speed = Math.min(speed, 3.25);
+    else if (!st.swims && !allowDeep && depth(nextStep) >= DEEP_WATER) return Math.max(distance, 2);
+    return walkTo(tx, tz, speed, dt);
+  }
+
+  function struggle(dt, owner) {
+    if (!st.waterRisk) {
+      st.waterRisk = { seconds: 0, limit: 6 + Math.random() * 3 };
+      notify('🆘 ' + st.name + '掉进深水了！靠过去按 E 抱它上岸。');
+      save();
+    }
+    const risk = st.waterRisk;
+    if (rescuing) {
+      escapeBank ??= water.bank(pos);
+      if (escapeBank) walkTo(escapeBank.x, escapeBank.z, 3.8, dt);
+      return;
+    }
+    risk.seconds += dt;
+    if (risk.seconds >= risk.limit) {
+      st.has = false; st.died = true; st.deathCause = 'water';
+      st.leading = false; st.boarding = null;
+      if (frisState) dropDisc();
+      D.root.visible = chainLine.visible = wake.visible = false;
+      notify('🐾 ' + st.name + '没能游回岸边。');
+      save();
+      return;
+    }
+    if (st.leading && risk.seconds < 1.8 && depth(owner) >= DEEP_WATER && dist2(pos, owner) < 3.5) {
+      walkTo(owner.x, owner.z, 1.45, dt);
+    } else {
+      st.leading = false;
+      escapeBank ??= water.bank(pos);
+      if (escapeBank) walkTo(escapeBank.x, escapeBank.z, 1.15 * (1 - risk.seconds / (risk.limit * 1.5)), dt);
+    }
+  }
+
+  function practiceSwimming(dt) {
+    const progress = st.lesson;
+    const point = lesson.points[progress.step];
+    if (walkTo(point.x, point.z, point.swim ? 1.45 : 2.4, dt) >= .14) return;
+    if (++progress.step === lesson.points.length) {
+      st.lesson = null;
+      st.swims = true;
+      mode = 'idle';
+      notify('🏊 ' + st.name + '游泳课毕业了！现在可以游过村西小河。');
+    }
+    save();
+  }
+
   function update(dt, ppos, pface, caretaker = null) {
     const now = Date.now();
     const elapsed = settleBoarding(st, lastFrame, now);
     lastFrame = now;
-    if (!st.has) { D.root.visible = false; return; }
+    if (!st.has) { D.root.visible = wake.visible = false; return; }
     if (!placed) {
       const start = st.location || st.chain;
       if (start) pos.set(start.x, start.y || 0, start.z); else spawnNear(ppos);
@@ -244,7 +338,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     } else advanceCare(st, elapsed);
     if (!st.has) {
       if (frisState) dropDisc();
-      D.root.visible = fris.visible = chainLine.visible = stake.visible = false;
+      D.root.visible = fris.visible = chainLine.visible = stake.visible = wake.visible = false;
       frisState = null; save(); return;
     }
     D.fur.color.setHex(st.care.sinceBath >= DIRTY_AFTER ? 0xb2946d : 0xf1c27d);
@@ -264,7 +358,8 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     }
     if (frisState) st.activeDisc = { x: fris.position.x, z: fris.position.z };
     const dP = dist2(pos, ppos);
-    if (frisState) mode = frisState === 'mouth' ? 'return' : 'fetch';
+    if (st.lesson) mode = 'lesson';
+    else if (frisState) mode = frisState === 'mouth' ? 'return' : 'fetch';
     else if (st.boarding) {
       const playing = api.visiting(ppos);
       const performing = commandMotion && mode === commandMotion.command + 'Command';
@@ -280,14 +375,29 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     timer -= dt;
     // 正在玩的时候饿了：马上不玩了，去找吃的
     if (st.full < HUNGRY && ['sleep', 'toBed', 'wander', 'zoom', 'spin', 'circle', 'sit', 'sniff', 'follow', 'guard'].includes(mode)) mode = 'idle';
-    switch (mode) {
+    const riverBefore = depth(pos);
+    const struggling = !st.swims && (riverBefore >= DEEP_WATER || (st.waterRisk && riverBefore > .13));
+    if (!struggling && st.waterRisk) {
+      st.waterRisk = null; escapeBank = null; rescuing = false;
+      save();
+      notify('🐾 ' + st.name + '回到岸上了。');
+    }
+    switch (struggling ? 'struggle' : mode) {
+      case 'struggle':
+        struggle(dt, ppos);
+        if (!st.has) return;
+        break;
+      case 'lesson': practiceSwimming(dt); break;
       case 'boarding': {
         const route = st.boarding.route;
         if (route?.length && runTo(route[0].x, route[0].z, 4, dt) < .18) {
           route.shift();
           save();
-        } else if (!route?.length && caretaker && dist2(pos, caretaker.pos) > 1.25) {
-          runTo(caretaker.pos.x, caretaker.pos.z, 3.8, dt);
+        } else if (!route?.length && caretaker) {
+          const trail = caretaker.trail;
+          while (trail?.length && dist2(pos, trail[0]) < .20) trail.shift();
+          const point = trail?.[0] || caretaker.pos;
+          if (dist2(pos, caretaker.pos) > 1.15) walkTo(point.x, point.z, 4.25, dt);
         }
         break;
       }
@@ -314,7 +424,9 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
         }
         break;
       }
-      case 'led': if (dP > 1.25) runTo(ppos.x, ppos.z, 13, dt); break;
+      case 'led':
+        if (dP > 1.25) runTo(ppos.x, ppos.z, 13, dt, depth(ppos) >= DEEP_WATER && dP < 3.5);
+        break;
       case 'sitCommand': case 'standCommand': case 'pawCommand': {
         const yaw = Math.atan2(ppos.x - pos.x, ppos.z - pos.z);
         const delta = Math.atan2(Math.sin(yaw - face), Math.cos(yaw - face));
@@ -377,6 +489,10 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
         break; }
       default: if (timer <= 0 || mode === 'idle') { pick(ppos); if (mode === 'idle') timer = .5; }
     }
+    if (st.swims && riverBefore >= DEEP_WATER && !moving) {
+      escapeBank ??= water.bank(pos);
+      if (escapeBank) walkTo(escapeBank.x, escapeBank.z, 2, dt);
+    } else if (st.swims) escapeBank = null;
     // 墙、栅栏挡着
     // 栅栏、墙挡着；被栅栏挡住时跳过去（用户说：狗不能穿过栅栏，但能跳过去）
     jumpCd = Math.max(0, jumpCd - dt);
@@ -390,9 +506,16 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       pos.x = oldX + (pos.x - oldX) * limit / travelled;
       pos.z = oldZ + (pos.z - oldZ) * limit / travelled;
     }
+    const river = depth(pos);
+    const inLessonPool = st.lesson && lesson.inPool(pos);
+    waterMode = river >= DEEP_WATER || (st.waterRisk && river > .13) ? (st.swims ? 'swim' : 'struggle') : inLessonPool ? 'practice' : '';
     const gy = groundAt(pos), pushed = Math.hypot(pos.x - bx, pos.z - bz);
-    if (air) { vy -= 22 * dt; pos.y += vy * dt; if (pos.y <= gy) { pos.y = gy; air = false; vy = 0; } }
-    else { pos.y = gy; if (pushed > .02 && moving > 0 && jumpCd <= 0) { air = true; vy = 6.8; jumpCd = 1.2; } }
+    if (waterMode) {
+      air = false; vy = 0;
+      pos.y = rescuing ? .16 : waterMode === 'practice' ? -.24 : -.46 - (waterMode === 'struggle' ? .28 * (st.waterRisk?.seconds || 0) / (st.waterRisk?.limit || 1) : 0);
+      pos.y += Math.sin(t0 * (waterMode === 'struggle' ? 15 : 8)) * .055;
+    } else if (air) { vy -= 22 * dt; pos.y += vy * dt; if (pos.y <= gy) { pos.y = gy; air = false; vy = 0; } }
+    else { pos.y = river > 0 ? Math.max(-.25, -river) : gy; if (pushed > .02 && moving > 0 && jumpCd <= 0) { air = true; vy = 6.8; jumpCd = 1.2; } }
     if (st.bath) pos.y += .58 * Math.max(0, 1 - dist2(pos, st.bath));
     D.root.rotation.y = face;
     // ---------- 动画：摇尾巴、甩耳朵、迈腿、歪头、吐舌头 ----------
@@ -424,6 +547,19 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       commandMotion = null;
       currentCommandPose = neutralDogPose;
     }
+    wake.visible = !!waterMode;
+    D.shadow.visible = !waterMode;
+    if (waterMode) {
+      const paddle = t0 * (waterMode === 'struggle' ? 19 : 10);
+      D.legs.forEach((leg, i) => { leg.rotation.x = Math.sin(paddle + i * Math.PI / 2) * 1.05; });
+      D.body.position.y = 0;
+      D.body.rotation.x = -.10;
+      D.body.rotation.z = Math.sin(paddle) * (waterMode === 'struggle' ? .16 : .05);
+      D.head.rotation.x = -.23;
+      wake.position.set(pos.x, waterMode === 'practice' ? .105 : .065, pos.z);
+      wake.scale.setScalar(.75 + (paddle % 6.28) * .08);
+      wake.material.opacity = .5 - (paddle % 6.28) * .06;
+    }
     D.shadow.position.y = .02 - D.body.position.y;
     if (frisState === 'mouth') { const hp = new THREE.Vector3(0, .72, .72).applyEuler(D.root.rotation).multiplyScalar(1.15).add(pos); fris.position.copy(hp); fris.rotation.set(.1, face, .18); }
     drawChain(ppos, st.boarding && mode === 'boarding' && !st.boarding.route?.length ? caretaker?.hand : null);
@@ -433,18 +569,39 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
 
   // ---------- 主人跟它互动 ----------
   const api = {
+    get savedPosition() { return st.location; },
+    get waterMode() { return waterMode; },
+    get swims() { return !!st.swims; },
+    get lesson() { return st.has && st.lesson; },
+    get sick() { return !!st.care?.sick; },
+    canRescue(owner) { return st.has && waterMode === 'struggle' && !rescuing && dist2(pos, owner) < 2.1; },
+    rescue(owner) {
+      if (!api.canRescue(owner)) return false;
+      rescuing = true;
+      st.leading = false;
+      escapeBank = water.bank(pos);
+      return true;
+    },
+    startLesson(owner, wallet) {
+      if (!lesson || !api.near(owner) || st.swims || st.lesson || st.bath || st.boarding || st.chain || st.returning || frisState || st.care.sick || !wallet.spend(SWIM_LESSON_PRICE)) return false;
+      st.lesson = { step: 0 };
+      st.leading = false;
+      rewardCommand = null;
+      save();
+      return true;
+    },
     get boarding() { return st.has && st.boarding; },
-    visiting(owner) { return !!st.boarding && visitUntil > Date.now() && canVisit(owner) && dist2(pos, owner) < 4; },
+    visiting(owner) { return !!st.boarding && !waterMode && visitUntil > Date.now() && canVisit(owner) && dist2(pos, owner) < 4; },
     visit(owner) {
-      if (!api.near(owner) || (st.boarding && !canVisit(owner))) return '到狗狗身边，就能陪它玩。';
-      if (st.boarding?.route?.length) return '等店员把它带进店，再陪它玩。';
+      if (!api.near(owner) || waterMode || (st.boarding && !canVisit(owner))) return '在岸上走到狗狗身边，就能陪它玩。';
+      if (st.boarding?.route?.length) return '等店员办完寄养交接，再陪它玩。';
       if (st.boarding) visitUntil = Date.now() + 15000;
       return api.pet();
     },
     board(owner, days, wallet, route) {
       if (!st.boarding && (!st.has || !D.root.visible || st.chain || dist2(pos, owner) > 3)) return false;
       const pendingRoute = st.boarding?.route ?? route;
-      if (st.bath || st.returning || frisState || !bookBoarding(st, days, Date.now(), wallet)) return false;
+      if (st.bath || st.lesson || st.returning || frisState || !bookBoarding(st, days, Date.now(), wallet)) return false;
       visitUntil = 0;
       st.boarding.route = pendingRoute;
       st.leading = false;
@@ -464,12 +621,12 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     get canReward() { return !!rewardCommand && Date.now() <= rewardUntil; },
     get skills() { return st.skills; }, get returning() { return !!st.returning; },
     lead(owner) {
-      if (!api.near(owner) || st.boarding || st.chain || st.bath || frisState || st.returning) return false;
+      if (!api.near(owner) || st.boarding || st.chain || st.bath || st.lesson || frisState || st.returning) return false;
       st.leading = true; save(); return true;
     },
     releaseLead() { if (st.leading) { st.leading = false; mode = 'idle'; save(); } },
     startBath(owner, tub, wallet) {
-      if (!st.has || !st.leading || st.boarding || st.bath || dist2(owner,tub) > 3 || dist2(pos,tub) > 4 || !wallet.spend(services.bath.price)) return false;
+      if (!st.has || !st.leading || st.boarding || st.bath || st.lesson || dist2(owner,tub) > 3 || dist2(pos,tub) > 4 || !wallet.spend(services.bath.price)) return false;
       st.leading = false; st.bath = { ...tub, stage: 'entering' }; save(); return true;
     },
     collect(owner) {
@@ -477,7 +634,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       st.bath = null; st.leading = true; mode = 'led'; save(); return true;
     },
     callBack(shopExit) {
-      if (!st.has || st.chain || st.boarding || st.returning || frisState) return false;
+      if (!st.has || st.chain || st.boarding || st.lesson || st.returning || frisState) return false;
       if (st.bath && st.bath.stage !== 'ready') return false;
       st.returning = st.bath ? { exit: shopExit } : {};
       st.bath = null;
@@ -487,8 +644,8 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       return true;
     },
     train(command, owner) {
-      if (!Object.hasOwn(commands,command) || !api.near(owner) || st.bath || frisState || st.returning) return '先走到空闲的小狗身边训练。';
-      if (st.boarding && (st.boarding.route?.length || !canVisit(owner))) return '等店员把它带进店，再到它身边训练。';
+      if (!Object.hasOwn(commands,command) || !api.near(owner) || st.bath || st.lesson || waterMode || frisState || st.returning) return '先走到空闲的小狗身边训练。';
+      if (st.boarding && (st.boarding.route?.length || !canVisit(owner))) return '等店员办完寄养交接，再到岸上陪它训练。';
       if (st.boarding) visitUntil = Date.now() + 15000;
       const success = practice(st.skills, command);
       rewardCommand = success ? command : null; rewardUntil = Date.now() + 10000;
@@ -510,7 +667,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       st.lost.splice(index,1); scene.remove(lostMeshes.splice(index,1)[0]); save(); return true;
     },
     get has() { return st.has; }, get died() { return st.died; },
-    get condition() { return careLabel(st); },
+    get condition() { return careLabel(st); }, get deathCause() { return st.deathCause; },
     canCare(key) { return !st.boarding && services[key].available(st); },
     receiveCare(key, wallet) {
       const service = services[key];
@@ -575,7 +732,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     },
     untie() { st.chain = null; save(); say('😆', 2); mode = 'circle'; timer = 2; circ.set(pos.x - .9, 0, pos.z); circA = 0; },
     throwFrisbee(from, yaw, velocity, bag) {
-      if (!st.has || st.boarding || st.bath || st.returning || frisState || st.chain || st.leading || !bag.take('frisbee',1)) return false;
+      if (!st.has || st.boarding || st.bath || st.lesson || waterMode || st.returning || frisState || st.chain || st.leading || !bag.take('frisbee',1)) return false;
       flight = launchDisc(from,yaw,velocity);
       fris.position.set(flight.x, flight.y, flight.z);
       fris.rotation.set(.025, yaw, discAt(flight, 0).bank, 'YXZ');

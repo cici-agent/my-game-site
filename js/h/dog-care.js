@@ -55,6 +55,7 @@ export function advanceAway(st, seconds) {
 
 export const BOARDING_PRICE = 6;
 export const BOARDING_MAX_DAYS = 7;
+export const SWIM_LESSON_PRICE = 18;
 
 export function settleBoarding(st, from, to) {
   const until = st.boarding?.until || 0;

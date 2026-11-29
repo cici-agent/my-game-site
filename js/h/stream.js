@@ -65,6 +65,32 @@ export function streamDepth(pos) {
   return .64 * THREE.MathUtils.smoothstep(depth, .04, 2);
 }
 
+export function streamSide(pos) {
+  let lo = 0, hi = channel.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (channel[mid].z < pos.z) lo = mid;
+    else hi = mid;
+  }
+  const a = channel[lo], b = channel[hi];
+  const t = THREE.MathUtils.clamp((pos.z - a.z) / (b.z - a.z), 0, 1);
+  return pos.x < THREE.MathUtils.lerp(a.x, b.x, t) ? -1 : 1;
+}
+
+export function nearestBank(pos) {
+  const hit = nearestChannel(pos.x, pos.z, 0);
+  if (!hit) return pos;
+  let best = null, bestDistance = Infinity;
+  for (let i = 0; i < 12; i++) {
+    const x = Math.cos(i * Math.PI / 6), z = Math.sin(i * Math.PI / 6);
+    for (let d = .5; d < Math.min(9, bestDistance); d += .5) {
+      const point = { x: pos.x + x * d, z: pos.z + z * d };
+      if (streamDepth(point) < .13) { bestDistance = d; best = point; break; }
+    }
+  }
+  return best;
+}
+
 function streamStrip(scale) {
   const positions = [], indices = [];
   channel.forEach((p, i) => {
@@ -135,7 +161,7 @@ export function createRiverCrossings(scene, roads) {
       section = [];
     }
   }
-  return function bridgeHeight(pos) {
+  function bridgeHeight(pos) {
     if (!byStream(pos.x, pos.z, 9)) return 0;
     for (const { points, radius } of crossings) {
       for (let i = 1; i < points.length; i++) {
@@ -149,7 +175,12 @@ export function createRiverCrossings(scene, roads) {
       }
     }
     return 0;
-  };
+  }
+  // 两头都在岸上且跨河的桥才可作为小狗的绕行路线。
+  bridgeHeight.paths = crossings.map(c => c.points).filter(path =>
+    !byStream(path[0].x, path[0].z, .25) && !byStream(path.at(-1).x, path.at(-1).z, .25)
+    && streamSide(path[0]) !== streamSide(path.at(-1)));
+  return bridgeHeight;
 }
 
 export function createStream(scene) {

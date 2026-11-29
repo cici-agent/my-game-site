@@ -7,7 +7,8 @@ import { doMayorErrand, mayorErrand, visitMayor } from './mayor.js';
 import { createGarden, CROPS, LEVELS, itemInfo, chooseSide, inGarden, plotToWorld, worldToPlot } from './garden.js';
 import { createHouse, inHouse, HOUSE_NAMES } from './house.js';
 import { createGate, fenceMaterial, PEN_FENCE } from './gate.js';
-import { BOARDING_PRICE, BOARDING_MAX_DAYS, services as petServices } from './dog-care.js';
+import { BOARDING_PRICE, BOARDING_MAX_DAYS, SWIM_LESSON_PRICE, services as petServices } from './dog-care.js';
+import { villageWalk } from './dog-walk.js';
 import { commands, MASTERY } from './dog-play.js';
 import { createDog } from './dog.js';
 import { createCoop, inCoop, COOP } from './coop.js';
@@ -15,7 +16,7 @@ import { createPond, inPond, CRITTER } from './pond.js';
 import { createBirds, createButterflies } from './birds.js';
 import { createLoose } from './loose.js';
 import { BUCKET_CAPACITY, IRRIGATORS, tankCapacity } from './irrigation.js';
-import { byStream, streamAccess, streamFootbridge, createStream, createRiverCrossings, streamBobber, streamDepth } from './stream.js';
+import { byStream, streamAccess, streamFootbridge, createStream, createRiverCrossings, streamBobber, streamDepth, streamSide, nearestBank } from './stream.js';
 import { createNet, createNeighbors, DOG_RANGE } from './neighbors.js';
 import { createGrill, createCooker, RECIPES, COOKED_FOOD, FUEL, STOVES, grillSpot } from './cook.js';
 import { createRanch, pastureSpots, inPasture, RANCH_FEED, feedFor } from './ranch.js';
@@ -203,6 +204,7 @@ scene.add(approach);
 const bridgeHeight = createRiverCrossings(scene, [streamFootbridge, ...LAY.roads,
   ...LAY.lanes.filter(lane => lane.plotIds.every(id => activePlots.has(id - 1))),
 ]);
+const riverDepthAt = p => bridgeHeight(p) ? 0 : streamDepth(p);
 
 // ---------- 空地块：浅一点的草坪 + 一圈木栅栏（用户说：一竖一竖的木桩改成一整圈栅栏，门口有大栅栏门，能用钥匙锁） ----------
 const plotLawn = flatMat(0xa3db74, 2), plotBorder = flatMat(0x8cc462, 1);
@@ -482,9 +484,11 @@ function waterAction() {
 }
 const stamina = createStamina();
 // 🐶 宠物狗（用户定的：要非常可爱呆萌；饿了自己去狗盆吃；不饿自己玩；忠诚度高帮你看菜园）
-const dog = createDog({ scene, isNight: () => darkness() > .55, groundAt: p => house.groundAt(p), collide: p => { house.collide(p, .35); garden.collide(p, .35); plotFenceCollide(p, .35); dog.collideYard(p, .3); },
+const dog = createDog({ scene, isNight: () => darkness() > .55, groundAt: p => Math.max(bridgeHeight(p), house.groundAt(p)), collide: p => { house.collide(p, .35); garden.collide(p, .35); plotFenceCollide(p, .35); dog.collideYard(p, .3); },
+  water: { depth: riverDepthAt, side: streamSide, bank: nearestBank, bridges: bridgeHeight.paths },
+  lesson: { get points() { return petStore.swimCourse; }, inPool: p => petStore.inPracticePool(p) },
   guardSpot: () => { const [x, z] = garden.gateWorld(); return { x, z }; }, homeCenter: () => ({ x: homePlot.x, z: homePlot.z }), homeR: homePlot.size * .72,
-  notify: m => toast(m), canVisit: p => petStore.inside(p), onFrisbeeBack: () => {
+  notify: m => toast(m), canVisit: p => riverDepthAt(p) < .13, onFrisbeeBack: () => {
     if (!garden.bag.add('frisbee',1)) return false;
     garden.saveVisit(); renderBag(); toast('🥏 小狗把飞盘叼回来了！'); return true;
   } });
@@ -629,6 +633,7 @@ function select(i) { if (i < 0 || i >= hotbarLen()) return; sel = i; renderBag()
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2000); }
 function doAction() {
   if (sleeping) return wakeUp();
+  if (!shopOpen && !chestOpen && dog.rescue(player.pos)) return toast('🐾 抱住小狗了，正在往岸边走！');
   if (!shopOpen && !chestOpen && waterAction()) return;
   if (!shopOpen && !chestOpen && streamAction(selItem())) return renderBag();
   if (!chestOpen && !shopOpen && dog.lostNear(player.pos) >= 0) {
@@ -1162,6 +1167,7 @@ function mapLabel(text, bg, fg, w = 64) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false })); s.scale.set(w, w * 136 / 512, 1); s.renderOrder = 20; mapMarks.add(s); return s;
 }
 const meMark = mapLabel('📍 你在这里', '#e8473e', '#ffffff', 80);
+const dogMark = mapLabel('🐾 小狗', '#368987', '#ffffff', 38);
 const meRing = new THREE.Mesh(new THREE.RingGeometry(5, 8, 32), new THREE.MeshBasicMaterial({ color: 0xe8473e, depthTest: false, transparent: true }));
 meRing.rotation.x = -Math.PI / 2; meRing.renderOrder = 19; mapMarks.add(meRing);
 mapLabel('💧 村西小河', '#d8f5f3', '#164752', 48).position.set(streamAccess.x, 26, streamAccess.z);
@@ -1173,6 +1179,8 @@ const homeMark = mapLabel('🏡 我的空地', '#f5b800', '#3a2a00', 80); homeMa
 function updateMap(t) {
   mapMarks.visible = overview; $('mapTip').classList.toggle('show', overview);
   if (!overview) return;
+  dogMark.visible = dog.has;
+  dogMark.position.set(dog.pos.x, 42, dog.pos.z);
   meMark.position.set(player.pos.x, 70, player.pos.z); meRing.position.set(player.pos.x, 1, player.pos.z);
   const k = 1 + .25 * Math.sin(t * 5); meRing.scale.set(k, k, k);
 }
@@ -1408,7 +1416,8 @@ const DOG_ITEMS = ['dogfood', 'frisbee', 'bowl', 'kennel', 'leash'];
 const KENNEL_UP = lv => dog.KENNEL[lv + 1];
 function frontOf(d = 1.4) { return [player.pos.x + Math.sin(player.face) * d, player.pos.z + Math.cos(player.face) * d]; }
 function dogPrompt(it) {
-  if (dog.boarding || dog.bath || dog.returning) return null;
+  if (dog.canRescue(player.pos)) return { label: '🆘 抱小狗上岸', sub: '靠近小狗，按 E 把它抱起来', can: true };
+  if (dog.boarding || dog.bath || dog.lesson || dog.returning) return null;
   if (it === 'leash' && !dog.leading && !dog.chained && dog.near(player.pos))
     return { label: '牵住小狗', sub: '牵到萌宠小屋右边的澡盆旁，可以帮它洗澡', can: true };
   const nm = dog.name;
@@ -1435,6 +1444,7 @@ function dogPrompt(it) {
   return null;
 }
 function dogAction() {
+  if (dog.lesson || dog.waterMode) return false;
   const it = selItem();
   if (dog.boarding || dog.bath || dog.returning) return false;
   if (nearBed && !DOG_ITEMS.includes(it)) return false;
@@ -1477,6 +1487,17 @@ function askDogName(isNew) {
 }
 const [bathX, bathZ] = petStore.tub;
 const tub = { x: bathX, z: bathZ };
+const practicePool = new THREE.Mesh(new THREE.CircleGeometry(1, 36), new THREE.MeshStandardMaterial({ color: 0x57b8c8, roughness: .36 }));
+const poolRim = new THREE.Mesh(new THREE.RingGeometry(1, 1.095, 36), mat(0xa4bbc2));
+const [poolX, poolZ] = petStore.practiceCenter;
+practicePool.position.set(poolX, .087, poolZ);
+practicePool.rotation.set(-Math.PI / 2, 0, SHOP_SPOTS[1].face);
+practicePool.scale.set(1.55, 1.85, 1);
+poolRim.position.copy(practicePool.position);
+poolRim.position.y = .095;
+poolRim.rotation.copy(practicePool.rotation);
+poolRim.scale.copy(practicePool.scale);
+scene.add(practicePool, poolRim);
 const attendant = buildAvatar('explorer');
 const uniform = mat(0x368987);
 attendant.rig.body.material = uniform;
@@ -1488,37 +1509,88 @@ attendant.rig.body.add(careBadge);
 attendant.root.visible = false;
 scene.add(attendant.root);
 const attendantHand = new THREE.Vector3();
-const caretaker = { pos: attendant.root.position, hand: attendantHand };
-let careStop = 0, carePause = 0;
+const caretaker = { pos: attendant.root.position, hand: attendantHand, trail: [] };
+const careExit = petStore.careWalk.at(-1);
+const careDoor = { x: careExit[0], z: careExit[1] };
+const careFront = { x: petStore.front()[0], z: petStore.front()[1] };
+const careDestinations = [{ x: -145, z: -120 }, { x: -118, z: 27 }, { x: -94, z: 27 }, { x: -13, z: 12 }];
+const routePoint = new THREE.Vector3();
+let careRoute = [], careStop = 0, carePause = 0, careLeg = 0, returningToShop = false, wasExpired = false;
+
+function canAttendantWalk(x, z) {
+  if (Math.hypot(x, z) > WR - 9 || onPlot(x, z, .8) || (byStream(x, z, .35) && !bridgeHeight({ x, z }))) return false;
+  routePoint.set(x, 0, z);
+  if (petStore.inside(routePoint)) return false;
+  for (const shop of shops) shop.collide(routePoint, .65);
+  hall.collide(routePoint, .65);
+  if (Math.hypot(routePoint.x - x, routePoint.z - z) > .015) return false;
+  return !propGrid.get(propKey(propCell(x), propCell(z)))?.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + .65);
+}
+const carePath = (start, end) => villageWalk(start, end, canAttendantWalk, onPath);
+function careTargets(points) { return points.map(([x, z]) => ({ x, z })); }
+
 function updateAttendant(dt, t) {
   const booking = dog.boarding;
-  const visible = !!booking && booking.until > Date.now();
+  const visible = !!booking;
   const pos = caretaker.pos;
   if (visible && !attendant.root.visible) {
-    const [x, z] = petStore.front();
-    pos.set(x, 0, z);
+    const start = dog.savedPosition;
+    const out = !booking.route?.length && start && !petStore.inside(start);
+    pos.set(out ? start.x : careFront.x, 0, out ? start.z : careFront.z);
+    careRoute = out ? [] : careTargets(petStore.careWalk);
     careStop = 0;
-    carePause = 0;
+    careLeg = out ? careDestinations.length : 0;
+    returningToShop = false;
+    wasExpired = false;
+    carePause = 2;
+    caretaker.trail.length = 0;
   }
   attendant.root.visible = visible;
   if (!visible) return null;
   const withOwner = dog.visiting(player.pos);
   let step = 0, dx = dog.pos.x - pos.x, dz = dog.pos.z - pos.z;
-  if (!withOwner && !booking.route?.length) {
-    const [x, z] = petStore.careWalk[careStop];
-    const distance = Math.hypot(x - pos.x, z - pos.z);
+  if (withOwner || booking.route?.length) caretaker.trail.length = 0;
+  else {
+    const expired = booking.until <= Date.now();
+    if (expired && !wasExpired && !returningToShop && !petStore.inside(pos)) {
+      careLeg = careDestinations.length;
+      careRoute = []; careStop = 0; carePause = 0;
+    }
+    wasExpired = expired;
     if (carePause > 0) carePause -= dt;
-    else if (distance < .2) {
-      carePause = 1.8;
-      careStop = (careStop + 1) % petStore.careWalk.length;
-    } else if (Math.hypot(dx, dz) < 3.6) {
-      dx = x - pos.x;
-      dz = z - pos.z;
-      step = Math.min(distance, dt * 1.9);
-      pos.x += dx / distance * step;
-      pos.z += dz / distance * step;
+    else if (careStop === careRoute.length && !(expired && petStore.inside(pos))) {
+      if (returningToShop) {
+        returningToShop = false;
+        careLeg = 0;
+        careRoute = careTargets(petStore.careWalk);
+        carePause = 16;
+      } else if (careLeg >= careDestinations.length) {
+        const route = carePath(pos, careDoor);
+        careRoute = route.length ? [...route, careDoor, careFront] : [];
+        returningToShop = !!route.length;
+        carePause = route.length ? 2.5 : 5;
+      } else {
+        careRoute = carePath(pos, careDestinations[careLeg++]);
+        carePause = 3;
+      }
+      careStop = 0;
+    }
+    const next = careRoute[careStop];
+    if (next && carePause <= 0 && !(expired && petStore.inside(pos) && !returningToShop)) {
+      const distance = Math.hypot(next.x - pos.x, next.z - pos.z);
+      if (distance < .06) careStop++;
+      else if (Math.hypot(dx, dz) < 3.8) {
+        dx = next.x - pos.x;
+        dz = next.z - pos.z;
+        step = Math.min(distance, dt * (petStore.inside(pos) ? 1.9 : 3));
+        const trail = caretaker.trail;
+        if (!trail.length || Math.hypot(pos.x - trail.at(-1).x, pos.z - trail.at(-1).z) >= .45) trail.push({ x: pos.x, z: pos.z });
+        pos.x += dx / distance * step;
+        pos.z += dz / distance * step;
+      }
     }
   }
+  pos.y = bridgeHeight(pos);
   if (Math.hypot(dx, dz) > .05) {
     const yaw = Math.atan2(dx, dz) - attendant.root.rotation.y;
     attendant.root.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * Math.min(1, dt * 8);
@@ -1534,7 +1606,7 @@ function boardingStatus() {
   const end = new Date(dog.boarding.until).toLocaleString('zh-CN', {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
   });
-  return '店员照料中，到 ' + end + ' 结束。';
+  return (petStore.inside(dog.pos) ? '在萌宠小屋' : '正在村里散步') + '，寄养到 ' + end + '。';
 }
 function bathHint() {
   if (!dog.has) return '先去买一只小狗。';
@@ -1543,6 +1615,15 @@ function bathHint() {
   if (dog.bath) return '小狗正在进澡盆。';
   if (!dog.leading) return '先在狗旁选中狗链按 E 牵狗，然后走到澡盆旁。';
   return '走到店内右手边澡盆旁，等小狗跟上，再把它放进去。';
+}
+function swimLessonHint() {
+  if (!dog.has) return '先买一只小狗';
+  if (dog.swims) return '已毕业，可以游过村西小河';
+  if (dog.lesson) return '正在练习划水，完成后会通知你';
+  if (dog.boarding || dog.bath || dog.returning || dog.chained || dog.frisbeeOut) return '等小狗空闲后再报名';
+  if (dog.sick) return '先让小狗看病';
+  if (garden.wallet.get() < SWIM_LESSON_PRICE) return '菜币不足';
+  return '带小狗进店，在练习池学会划水后就能游过河';
 }
 function nearTub() { return petStore.inside(player.pos) && Math.hypot(player.pos.x-bathX,player.pos.z-bathZ) <= 3; }
 function toggleLead() {
@@ -1590,17 +1671,20 @@ let dogHudT = 0;
 function renderDogHud(now) {
   if (!now && (dogHudT -= 1) > 0) return; dogHudT = 20;
   const el = $('dogHud'); el.style.display = dog.has || dog.died ? '' : 'none';
-  if (!dog.has) { $('dogPanel').hidden = true; el.textContent = dog.died ? dog.name + '因长期挨饿去世了' : ''; return; }
+  if (!dog.has) { $('dogPanel').hidden = true; el.textContent = dog.died ? dog.name + (dog.deathCause === 'water' ? '没能游回岸边' : '因长期挨饿去世了') : ''; return; }
   el.textContent = `🐶 ${dog.name} 🍖 ${Math.round(dog.full)}% · ❤️ ${Math.round(dog.loyal)} · ${dog.condition}`;
   if (dog.boarding) el.textContent = '🐾 ' + dog.name + ' · ' + (dog.visiting(player.pos) ? '正在陪玩' : boardingStatus());
   else if (dog.bath) el.textContent = dog.bath.stage === 'ready' ? '🛁 洗好了 · 接狗或让它跑回来' : '🛁 ' + bathHint();
+  else if (dog.lesson) el.textContent = '🏊 ' + dog.name + '正在上游泳课';
+  else if (dog.waterMode === 'struggle') el.textContent = '🆘 ' + dog.name + '掉进深水了';
+  else if (dog.waterMode === 'swim') el.textContent = '🌊 ' + dog.name + '正在游泳';
   else if (dog.returning) el.textContent = '🐾 小狗正在跑回来';
   else el.textContent += dog.leading ? ' · 已牵住 · 训练小狗' : ' · 训练小狗';
   $('dogCall').textContent = dog.bath?.stage === 'ready' ? '让它跑回来' : '唤小狗过来';
   $('dogVisit').hidden = !dog.boarding;
   $('dogLead').textContent = dog.leading ? '松开狗链' : '牵住小狗';
   $('dogReward').disabled = !dog.canReward || !dog.near(player.pos);
-  $('dogTitle').textContent = dog.name + ' · 飞盘练习 ' + (dog.skills.fetch || 0) + '/' + MASTERY;
+  $('dogTitle').textContent = dog.name + ' · 飞盘练习 ' + (dog.skills.fetch || 0) + '/' + MASTERY + (dog.swims ? ' · 已学会游泳' : '');
   for (const button of $('dogCommands').children) {
     const key = button.dataset.command;
     button.textContent = commands[key] + ' ' + (dog.skills[key] || 0) + '/' + MASTERY;
@@ -1672,12 +1756,17 @@ function renderShop() {
       const disabled = key === 'bath' ? !dog.has || dog.boarding || (dog.bath ? dog.bath.stage !== 'ready' : garden.wallet.get() < service.price) : !dog.canCare(key) || garden.wallet.get() < service.price;
       return `<div class="row"><span class="ic">${service.icon}</span><span class="nm">${service.name}<small>${detail}</small></span><span class="pr">${key === 'bath' && dog.bath?.stage === 'ready' ? '已付款' : '🥕 ' + service.price}</span><button data-care="${key}" ${disabled ? 'disabled' : ''}>${key === 'bath' ? (dog.bath?.stage === 'ready' ? '领回小狗' : '把狗放进澡盆') : '治疗'}</button></div>`;
     }).join('');
+    $('shopList').insertAdjacentHTML('beforeend', `<div class="row">
+      <span class="ic">🏊</span><span class="nm">小狗游泳课<small>${swimLessonHint()}</small></span>
+      <span class="pr">🥕 ${SWIM_LESSON_PRICE}</span>
+      <button data-care="swim" ${!dog.has || dog.swims || dog.lesson || dog.boarding || dog.bath || dog.returning || dog.chained || dog.frisbeeOut || dog.sick || garden.wallet.get() < SWIM_LESSON_PRICE ? 'disabled' : ''}>${dog.swims ? '已毕业' : dog.lesson ? '上课中' : '报名上课'}</button>
+    </div>`);
     const choices = Array.from({ length: BOARDING_MAX_DAYS }, (_, i) => {
       const days = i + 1;
       return `<option value="${days}" ${days === boardingDays ? 'selected' : ''}>${days} 天 · ${days * BOARDING_PRICE} 菜币</option>`;
     }).join('');
     $('shopList').insertAdjacentHTML('beforeend', `<div class="row boarding">
-      <span class="ic">🐾</span><span class="nm">预约寄养<small>${dog.boarding ? boardingStatus() : '带小狗到店门口或柜台。费用从家园菜币扣除，店员会带狗散步，也包喂食、洗澡和治疗。寄养期间可以到店陪玩。'}</small></span>
+      <span class="ic">🐾</span><span class="nm">预约寄养<small>${dog.boarding ? boardingStatus() : '带小狗到店门口或柜台。店员会带小狗走村里的路和桥，也包喂食、洗澡和治疗。散步时也可以陪玩。'}</small></span>
       <select id="boardingDays" aria-label="寄养天数">${choices}</select>
       <button data-care="board" ${dog.has ? '' : 'disabled'}>${dog.boarding ? '续费' : '确认寄养'}</button>
       ${dog.boarding ? '<button data-care="pickup">接小狗</button>' : ''}
@@ -1707,9 +1796,9 @@ $('shopList').addEventListener('click', e => {
       let message;
       if (!atShop) message = '请到萌宠小屋门口或柜台办理。';
       else if (key === 'pickup') message = dog.pickUpBoarding(player.pos) ? '接到小狗了！' : '走到小狗旁边来接它。';
-      else if (!dogAtShop) message = '小狗还没走到这里。带它到萌宠小屋的门口再试。';
+      else if (!dog.boarding && !dogAtShop) message = '小狗还没走到这里。带它到萌宠小屋的门口再试。';
       else if (dog.chained) message = '小狗还拴在固定的桩上，先解开狗链。';
-      else if (dog.bath || dog.returning || dog.frisbeeOut) message = '等小狗洗完澡、跑回来或捡完飞盘，再办理寄养。';
+      else if (dog.lesson || dog.bath || dog.returning || dog.frisbeeOut) message = '等小狗忙完，再办理寄养。';
       else if (garden.wallet.get() < cost) message = `需要 ${cost} 菜币，余额只有 ${garden.wallet.get()}。`;
       else {
         const [x, z] = petStore.front();
@@ -1730,6 +1819,15 @@ $('shopList').addEventListener('click', e => {
         message = `已支付 ${petServices.bath.price} 菜币。小狗正在进盆，洗澡约一分钟。`;
       } else if (dog.bath?.stage === 'ready') message = '走到澡盆旁来领小狗。';
       $('careReceipt').textContent = message; renderShop(); renderMoney(); renderDogHud(true); return;
+    }
+    if (key === 'swim') {
+      let message = '先带小狗进到店里，然后走到它身边。';
+      if (petStore.inside(player.pos) && petStore.inside(dog.pos) && dog.near(player.pos)) {
+        message = dog.startLesson(player.pos, garden.wallet) ? '报名成功！小狗会自己走到练习池，学会后会通知你。' : swimLessonHint();
+      }
+      renderShop(); renderMoney(); renderDogHud(true);
+      $('careReceipt').textContent = message;
+      return;
     }
     if (key !== 'treat' || !dog.receiveCare(key, garden.wallet)) return renderShop();
     $('careReceipt').textContent = `🩺 ${dog.name}康复啦！`;
@@ -2035,10 +2133,14 @@ renderer.setAnimationLoop(() => {
   shops.forEach(s => s.update(dt, player.pos));
   if (dog.leading && !garden.bag.count('leash')) dog.releaseLead();
   const bathStage = dog.bath?.stage;
+  const inLesson = !!dog.lesson;
   const boardingReminded = dog.boarding?.reminded;
   const guide = updateAttendant(dt, t);
   dog.update(dt, player.pos, player.face, guide);
   if (shopOpen && curShop === 'pet') {
+    if (inLesson && dog.swims && !dog.lesson) {
+      $('careReceipt').textContent = swimLessonHint(); renderShop();
+    }
     if (bathStage !== dog.bath?.stage) {
       $('careReceipt').textContent = bathHint(); renderShop();
     }
