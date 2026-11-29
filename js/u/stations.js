@@ -98,13 +98,13 @@ async function renderHome(el, ctx) {
       <div id="dailyCheckinResult" role="status" style="margin-top:10px;font-weight:800;color:#8a4b08"></div>
     </section>
     <section id="lotteryCard" style="margin:16px 0;padding:18px;border:2px solid #9775fa;border-radius:18px;background:linear-gradient(135deg,#f3f0ff,#e5dbff);text-align:center">
-      <h3 style="margin:0 0 6px;color:#5f3dc4">🎡 幸运抽奖屋</h3>
-      <p style="margin:0 0 12px;color:#5f5480">免费不限次数！每次都有金币，四次里大约一次额外得到消耗道具</p>
+      <h3 style="margin:0 0 6px;color:#5f3dc4">🎁 每日签到抽奖</h3>
+      <p style="margin:0 0 12px;color:#5f5480">每天签到一次，今天随机开启转盘或盲盒</p>
       <div id="lotteryStage" style="min-height:170px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden"></div>
-      <div id="lotteryStatus" role="status" style="margin:10px 0;font-weight:900;color:#5f3dc4;min-height:24px">选择一种玩法开始吧！</div>
+      <div id="lotteryStatus" role="status" style="margin:10px 0;font-weight:900;color:#5f3dc4;min-height:24px"></div>
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-        <button id="lotterySpin" type="button" style="border:0;border-radius:999px;background:#7950f2;color:#fff;font:800 14px inherit;font-family:inherit;padding:10px 18px;cursor:pointer">🎡 转盘（点停）</button>
-        <button id="lotteryBoxes" type="button" style="border:0;border-radius:999px;background:#15aabf;color:#fff;font:800 14px inherit;font-family:inherit;padding:10px 18px;cursor:pointer">🎁 盲盒（选一个）</button>
+        <button id="lotterySpin" type="button" style="display:none;border:0;border-radius:999px;background:#7950f2;color:#fff;font:800 14px inherit;font-family:inherit;padding:10px 18px;cursor:pointer">🛑 点停揭晓</button>
+        <button id="lotteryBoxes" type="button" style="display:none;border:0;border-radius:999px;background:#15aabf;color:#fff;font:800 14px inherit;font-family:inherit;padding:10px 18px;cursor:pointer">🎁 选一个盲盒</button>
       </div>
     </section>
     <div class="av-pick" id="avPick">${AVATARS.map(a => `<img src="${a}" data-a="${a}" class="${a === p.avatar_url ? 'on' : ''}" alt="">`).join('')}</div>
@@ -132,70 +132,29 @@ async function renderHome(el, ctx) {
       p.coins = reward.coins; const balance=el.querySelector('.who .coins b'); if(balance) balance.textContent=reward.coins;
       checkinBtn.textContent='✅ 今天已签到'; checkinBtn.style.background='#868e96';
       checkinStatus.textContent=`已连续签到 ${reward.streak} 天，明天继续保持！`;
-      checkinResult.textContent=`固定签到 +${reward.fixed_coins} 金币 🎉`;
+      checkinResult.textContent=`签到固定奖励 +${reward.fixed_coins} 金币`;
+      lotteryCard.style.display='block';
+      const method=reward.method || (Math.random()<0.5?'wheel':'boxes');
+      if(method==='wheel'){
+        renderWheel(); spinBtn.style.display='inline-block'; boxesBtn.style.display='none';
+        spinBtn.disabled=false; spinBtn.textContent='🛑 点停揭晓'; spinBtn._spinning=true; spinBtn._angle=0; spinBtn._lastFrame=0; spinBtn._speed=720;
+        const tick=now=>{if(!spinBtn._spinning)return;if(!spinBtn._lastFrame)spinBtn._lastFrame=now;const dt=Math.min((now-spinBtn._lastFrame)/1000,.05);spinBtn._lastFrame=now;spinBtn._angle+=spinBtn._speed*dt;const disc=stage.querySelector('#wheelDisc');if(disc)disc.style.transform=`rotate(${spinBtn._angle}deg)`;spinBtn._raf=requestAnimationFrame(tick);};
+        spinBtn._raf=requestAnimationFrame(tick); lotteryStatus.textContent='今天抽到转盘玩法！转起来后点按钮停下揭晓';
+        spinBtn.onclick=()=>{if(!spinBtn._spinning)return;spinBtn._spinning=false;cancelAnimationFrame(spinBtn._raf);const a={amount:reward.lottery_coins};const sector=reward.bonus_item?3:({5:0,10:1,15:2}[a.amount]??0),targetMod=((360-(sector*90+45))%360+360)%360;const start=spinBtn._angle,duration=4200;let travel=(targetMod-(start%360)+360)%360;while(travel<720*duration/3000)travel+=360;const t0=performance.now(),disc=stage.querySelector('#wheelDisc');const ease=now=>{const t=Math.min((now-t0)/duration,1),v=1-Math.pow(1-t,3);spinBtn._angle=start+travel*v;if(disc)disc.style.transform=`rotate(${spinBtn._angle}deg)`;if(t<1)requestAnimationFrame(ease);else{lotteryStatus.textContent=checkinRewardText(reward);spinBtn.disabled=true;spinBtn.textContent='✅ 已揭晓';}};lotteryStatus.textContent='转盘慢慢减速……';requestAnimationFrame(ease);};
+      }else{
+        renderBoxes(); spinBtn.style.display='none'; boxesBtn.style.display='inline-block'; lotteryStatus.textContent='今天抽到盲盒玩法！选一个盒子揭晓签到奖励';
+        boxesBtn.onclick=()=>{stage.querySelectorAll('[data-box]').forEach(box=>box.onclick=()=>{stage.querySelectorAll('[data-box]').forEach(b=>b.disabled=true);box.textContent=reward.bonus_item?.icon||'🪙';box.style.background='#fff3bf';checkinResult.textContent=checkinRewardText(reward);lotteryStatus.textContent='🎉 盲盒已揭晓！奖励已发放';boxesBtn.disabled=true;});};
+      }
     } catch(err) { console.error('daily check-in failed',err); checkinResult.textContent='签到暂时没成功，请稍后再试。'; checkinBtn.disabled=false; checkinBtn.textContent='🎁 每日签到'; }
   };
 
-  // 服务端每次抽奖先决定并发放真实奖励，前端只负责揭晓动画。
-  const stage=el.querySelector('#lotteryStage'), lotteryStatus=el.querySelector('#lotteryStatus');
-  const spinBtn=el.querySelector('#lotterySpin'), boxesBtn=el.querySelector('#lotteryBoxes');
-  const lockLottery=v=>{spinBtn.disabled=v;boxesBtn.disabled=v;spinBtn.style.opacity=boxesBtn.style.opacity=v?'.55':'1';};
+  // 每日签到仅由 daily_checkin RPC 发奖；这里仅展示随机指定的玩法与结果。
+  const lotteryCard=el.querySelector('#lotteryCard'),stage=el.querySelector('#lotteryStage'),lotteryStatus=el.querySelector('#lotteryStatus');
+  const spinBtn=el.querySelector('#lotterySpin'),boxesBtn=el.querySelector('#lotteryBoxes');
+  lotteryCard.style.display='none';
   const renderWheel=()=>{stage.innerHTML='<div id="wheelArrow" style="position:absolute;top:0;z-index:3;font-size:28px;color:#e03131;text-shadow:0 1px white">▼</div><div id="wheelDisc" style="position:relative;width:176px;height:176px;border-radius:50%;border:6px solid #fff;background:conic-gradient(#ffd43b 0 90deg,#74c0fc 90deg 180deg,#ff8787 180deg 270deg,#b197fc 270deg 360deg);box-shadow:0 4px 16px #0003;transition:transform 3.4s cubic-bezier(.08,.7,.12,1)"><span style="position:absolute;top:18%;left:50%;transform:translateX(-50%);font-size:14px;font-weight:900;color:#503500">🪙5</span><span style="position:absolute;top:50%;right:7%;transform:translateY(-50%);font-size:14px;font-weight:900;color:#163a60">🪙10</span><span style="position:absolute;bottom:17%;left:50%;transform:translateX(-50%);font-size:14px;font-weight:900;color:#651b1b">🪙15</span><span style="position:absolute;top:50%;left:6%;transform:translateY(-50%);font-size:12px;font-weight:900;color:#39226d">🎁道具</span><div style="position:absolute;left:50%;top:50%;width:20px;height:20px;background:white;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 1px 4px #555"></div></div>';};
   const renderBoxes=()=>{stage.innerHTML='<div style="display:flex;gap:10px">'+['🎁','🎁','🎁'].map((icon,i)=>`<button data-box="${i}" style="font-size:44px;width:76px;height:82px;border:2px solid #b197fc;border-radius:16px;background:#fff;cursor:pointer;transition:transform .2s">${icon}</button>`).join('')+'</div>';};
-  const rewardCall=async()=>{const {data,error}=await getSupabase().rpc('checkin_lottery');if(error)throw error;if(!data)throw new Error('没有收到抽奖结果');p.coins=data.coins;const bal=el.querySelector('.who .coins b');if(bal)bal.textContent=data.coins;return data;};
-  const resultText=data=>{const a=data.award||{};let text=`抽到 ${a.amount} 金币`;if(data.bonus_item)text+=`，还额外获得 ${data.bonus_item.icon||'🎁'}${data.bonus_item.name} ×1`;return `🎉 ${text}！当前余额 ${data.coins} 金币。`;};
-  const spinStart=()=>{
-    renderWheel(); lotteryStatus.textContent='转盘顺时针转动中！想停时再点一次';
-    spinBtn.textContent='🛑 点我停止'; spinBtn._spinning=true;
-    spinBtn._angle=0; spinBtn._lastFrame=0; spinBtn._speed=720;
-    const tick=now=>{
-      if(!spinBtn._spinning)return;
-      if(!spinBtn._lastFrame)spinBtn._lastFrame=now;
-      const dt=Math.min((now-spinBtn._lastFrame)/1000,.05); spinBtn._lastFrame=now;
-      spinBtn._angle+=spinBtn._speed*dt;
-      const disc=stage.querySelector('#wheelDisc'); if(disc)disc.style.transform=`rotate(${spinBtn._angle}deg)`;
-      spinBtn._raf=requestAnimationFrame(tick);
-    };
-    spinBtn._raf=requestAnimationFrame(tick);
-  };
-  spinBtn.onclick=async()=>{
-    if(spinBtn.disabled)return;
-    if(!spinBtn._spinning){spinStart();return;}
-    // 用户点停后先等服务器抽出金币奖；等待期间转盘仍持续顺时针转动。
-    spinBtn.disabled=true; lotteryStatus.textContent='收到！转盘还在转，马上慢慢停下来……'; let result;
-    try{result=await rewardCall();}
-    catch(err){console.error('lottery failed',err);spinBtn.disabled=false;lotteryStatus.textContent='抽奖暂时没成功，转盘继续转，再点一次试试。';return;}
-    spinBtn._spinning=false; cancelAnimationFrame(spinBtn._raf);
-    const disc=stage.querySelector('#wheelDisc'), a=result.award||{};
-    const sector=result.bonus_item?3:({5:0,10:1,15:2}[a.amount]??0), segment=90, targetMod=((360-(sector*segment+segment/2))%360+360)%360;
-    const startAngle=spinBtn._angle, duration=4200;
-    // 缓出减速，最后准确指向本次金币奖或额外道具格中心。
-    const minTravel=spinBtn._speed*duration/3000;
-    let travel=(targetMod-(startAngle%360)+360)%360;
-    while(travel<minTravel)travel+=360;
-    const endAngle=startAngle+travel, started=performance.now();
-    const easeTick=now=>{
-      const t=Math.min((now-started)/duration,1), eased=1-Math.pow(1-t,3);
-      spinBtn._angle=startAngle+travel*eased;
-      if(disc)disc.style.transform=`rotate(${spinBtn._angle}deg)`;
-      if(t<1)requestAnimationFrame(easeTick);
-      else{
-        spinBtn._angle=endAngle;
-        const bonus=result.bonus_item?`，🎁额外获得${result.bonus_item.icon||'🎁'}${result.bonus_item.name} ×1`:'';
-        lotteryStatus.textContent=`🎉 停在 ${a.amount} 金币${bonus}！当前余额 ${result.coins} 金币。`;
-        spinBtn.disabled=false;spinBtn.textContent='🎡 转盘（点停）';
-      }
-    };
-    lotteryStatus.textContent='转盘慢慢减速……'; requestAnimationFrame(easeTick);
-  };
-  boxesBtn.onclick=()=>{
-    if(boxesBtn.disabled)return;renderBoxes();lotteryStatus.textContent='挑一个盒子，看看今天的惊喜！';
-    stage.querySelectorAll('[data-box]').forEach(box=>box.onclick=async()=>{
-      lockLottery(true);stage.querySelectorAll('[data-box]').forEach(b=>b.disabled=true);box.textContent='✨';box.style.transform='scale(1.15)';lotteryStatus.textContent='盒子正在打开……';let result;
-      try{result=await rewardCall();}catch(err){console.error('box lottery failed',err);lotteryStatus.textContent='开盒失败，请稍后再试。';lockLottery(false);return;}
-      setTimeout(()=>{box.textContent=result.bonus_item?.icon||'🪙';box.style.background='#fff3bf';lotteryStatus.textContent=resultText(result);lockLottery(false);},650);
-    });
-  };
+  const checkinRewardText=r=>{let t=`固定签到 +${r.fixed_coins} 金币，抽奖 +${r.lottery_coins} 金币`;if(r.bonus_item)t+=`，额外获得 ${r.bonus_item.icon||'🎁'}${r.bonus_item.name} ×1`;return `🎉 ${t}！当前余额 ${r.coins} 金币。`;};
 
   el.querySelector('#hAvBtn').onclick = () => el.querySelector('#avPick').classList.toggle('show');
   el.querySelectorAll('#avPick img').forEach(img => img.onclick = async () => {
