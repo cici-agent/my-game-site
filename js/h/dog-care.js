@@ -62,7 +62,6 @@ export function advanceAway(st, seconds) {
 
 export const BOARDING_PRICE = 6;
 export const BOARDING_MAX_DAYS = 7;
-export const SWIM_LESSON_PRICE = 18;
 
 export function settleBoarding(st, from, to) {
   const until = st.boarding?.until || 0;
@@ -84,7 +83,7 @@ export function bookBoarding(st, days, now, wallet) {
   if (!st.has || !Number.isInteger(days) || days < 1 || days > BOARDING_MAX_DAYS) return false;
   const until = Math.max(now, st.boarding?.until || 0) + days * 86400000;
   if (until - now > BOARDING_MAX_DAYS * 86400000 || !wallet.spend(days * BOARDING_PRICE)) return false;
-  st.boarding = { until };
+  st.boarding = { until, since: st.boarding?.until > now ? st.boarding.since ?? now : now };
   st.full = 100;
   st.care.starving = 0;
   services.bath.apply(st);

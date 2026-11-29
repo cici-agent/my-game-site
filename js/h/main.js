@@ -7,7 +7,8 @@ import { doMayorErrand, mayorErrand, visitMayor } from './mayor.js';
 import { createGarden, CROPS, LEVELS, itemInfo, chooseSide, inGarden, plotToWorld, worldToPlot } from './garden.js';
 import { createHouse, inHouse, HOUSE_NAMES } from './house.js';
 import { createGate, fenceMaterial, PEN_FENCE } from './gate.js';
-import { BOARDING_PRICE, BOARDING_MAX_DAYS, SWIM_LESSON_PRICE, services as petServices } from './dog-care.js';
+import { BOARDING_PRICE, BOARDING_MAX_DAYS, services as petServices } from './dog-care.js';
+import { CLASS_PRICE, classDay } from './dog-school.js';
 import { WEATHER, createWeather } from './weather.js';
 import { villageWalk } from './dog-walk.js';
 import { commands, MASTERY } from './dog-play.js';
@@ -1549,11 +1550,17 @@ function updateAttendant(dt, t) {
   attendant.root.visible = visible;
   if (!visible) return null;
   const raining = !!weather.current.rain;
+  if (dog.staffClass && !booking.route?.length && petStore.inside(dog.pos)) dog.startLesson(player.pos, true);
+  if (dog.lesson) {
+    attendant.animate(dt, 0, false, false);
+    caretaker.trail.length = 0;
+    return null;
+  }
   const withOwner = dog.visiting(player.pos) && !raining;
   let step = 0, dx = dog.pos.x - pos.x, dz = dog.pos.z - pos.z;
   if (withOwner || booking.route?.length) caretaker.trail.length = 0;
   else {
-    const expired = booking.until <= Date.now() || raining;
+    const expired = booking.until <= Date.now() || raining || dog.staffClass;
     if (expired && !wasExpired && !returningToShop && !petStore.inside(pos)) {
       careLeg = careDestinations.length;
       careRoute = []; careStop = 0; carePause = 0;
@@ -1621,11 +1628,13 @@ function bathHint() {
 function swimLessonHint() {
   if (!dog.has) return '先买一只小狗';
   if (dog.swims) return '已毕业，可以游过村西小河';
-  if (dog.lesson) return '正在练习划水，完成后会通知你';
-  if (dog.boarding || dog.bath || dog.returning || dog.chained || dog.frisbeeOut) return '等小狗空闲后再报名';
-  if (dog.sick) return '先让小狗看病';
-  if (garden.wallet.get() < SWIM_LESSON_PRICE) return '菜币不足';
-  return '带小狗进店，在练习池学会划水后就能游过河';
+  const progress = `已完成 ${dog.swimClasses} 节`;
+  if (dog.lesson) return progress + ' · 正在上课';
+  if (dog.swimPack) {
+    const today = dog.classToday ? dog.staffClass ? '今天由店员带去上课' : '今天请带小狗到店上课' : '今天已结束，明天再来';
+    return `${progress} · 本期剩 ${dog.swimPack.left} 节 · ${today}`;
+  }
+  return progress + ' · 每期连续五天，每天一节，缺席也计入本期。寄养期间由店员代送。';
 }
 function nearTub() { return petStore.inside(player.pos) && Math.hypot(player.pos.x-bathX,player.pos.z-bathZ) <= 3; }
 function toggleLead() {
@@ -1730,6 +1739,7 @@ function renderSta() {
 }
 // ---------- 小卖部：买种子、树苗、蜡烛、杀虫剂；把菜卖掉换菜币 ----------
 function renderMoney() { $('money').innerHTML = `<b>🥕 ${garden.wallet.get()}</b> 菜币`; }
+let swimmingMenuDay;
 let boardingDays = 1;
 function renderShop() {
   $('shopMoney').textContent = garden.wallet.get();
@@ -1749,6 +1759,7 @@ function renderShop() {
         <span class="nm">${info.name}<small>${lock ? `菜园 ${it.lv} 级才能买` : it.note || ''}</small></span><span class="pr">🥕 ${it.price}</span>
         <button data-i="${i}" data-n="1" ${lock || poor ? 'disabled' : ''}>买 1 个</button>${it.once ? '' : `<button data-i="${i}" data-n="5" ${lock || garden.wallet.get() < it.price * 5 ? 'disabled' : ''}>买 5 个</button>`}</div>`; }).join('');
   } else if (shopTab === 'care') {
+    swimmingMenuDay = classDay(Date.now());
     $('shopList').innerHTML = Object.entries(petServices).map(([key, service]) => {
       let detail = key === 'bath' ? bathHint() : '为生病的小狗治疗';
       if (!dog.has) detail = '先去「买东西」买一只小狗';
@@ -1760,8 +1771,9 @@ function renderShop() {
     }).join('');
     $('shopList').insertAdjacentHTML('beforeend', `<div class="row">
       <span class="ic">🏊</span><span class="nm">小狗游泳课<small>${swimLessonHint()}</small></span>
-      <span class="pr">🥕 ${SWIM_LESSON_PRICE}</span>
-      <button data-care="swim" ${!dog.has || dog.swims || dog.lesson || dog.boarding || dog.bath || dog.returning || dog.chained || dog.frisbeeOut || dog.sick || garden.wallet.get() < SWIM_LESSON_PRICE ? 'disabled' : ''}>${dog.swims ? '已毕业' : dog.lesson ? '上课中' : '报名上课'}</button>
+      ${!dog.swims && !dog.swimPack ? `<span class="pr">🥕 ${CLASS_PRICE} / 期</span>
+        <button data-care="swim-enroll" ${!dog.has || garden.wallet.get() < CLASS_PRICE ? 'disabled' : ''}>报名五节课</button>`
+        : `<button data-care="swim-attend" ${dog.swims || dog.lesson || !dog.classToday || dog.boarding ? 'disabled' : ''}>${dog.swims ? '已毕业' : dog.lesson ? '上课中' : dog.staffClass ? '店员代送' : '上今天的课'}</button>`}
     </div>`);
     const choices = Array.from({ length: BOARDING_MAX_DAYS }, (_, i) => {
       const days = i + 1;
@@ -1822,10 +1834,16 @@ $('shopList').addEventListener('click', e => {
       } else if (dog.bath?.stage === 'ready') message = '走到澡盆旁来领小狗。';
       $('careReceipt').textContent = message; renderShop(); renderMoney(); renderDogHud(true); return;
     }
-    if (key === 'swim') {
-      let message = '先带小狗进到店里，然后走到它身边。';
-      if (petStore.inside(player.pos) && petStore.inside(dog.pos) && dog.near(player.pos)) {
-        message = dog.startLesson(player.pos, garden.wallet) ? '报名成功！小狗会自己走到练习池，学会后会通知你。' : swimLessonHint();
+    if (key === 'swim-enroll' || key === 'swim-attend') {
+      const inside = petStore.inside(player.pos);
+      let message = swimLessonHint();
+      if (key === 'swim-enroll' && petStore.near(player.pos) && dog.enrollLesson(garden.wallet)) {
+        message = !dog.classToday ? '报名成功！新一期从明天开始。' : '报名成功！五天从今天开始。' + (dog.staffClass ? '今天店员会带小狗上课。' : '带小狗进店后，点「上今天的课」。');
+      } else if (key === 'swim-attend') {
+        if (!inside || !petStore.inside(dog.pos) || !dog.near(player.pos)) message = '先带小狗进店，然后走到它身边。';
+        else if (dog.startLesson(player.pos)) message = '开始上课！小狗会走到练习池。';
+        else if (dog.sick) message = '小狗生病了，先看病再上课。';
+        else message = '等小狗忙完再来上今天的课。';
       }
       renderShop(); renderMoney(); renderDogHud(true);
       $('careReceipt').textContent = message;
@@ -2148,11 +2166,12 @@ renderer.setAnimationLoop(() => {
   if (dog.leading && !garden.bag.count('leash')) dog.releaseLead();
   const bathStage = dog.bath?.stage;
   const inLesson = !!dog.lesson;
+  const swimmingToday = dog.classToday;
   const boardingReminded = dog.boarding?.reminded;
   const guide = updateAttendant(dt, t);
   dog.update(dt, player.pos, player.face, guide, underRoof(dog.pos) ? 0 : weather.current.rain);
   if (shopOpen && curShop === 'pet') {
-    if (inLesson && dog.swims && !dog.lesson) {
+    if (shopTab === 'care' && (inLesson !== !!dog.lesson || swimmingToday !== dog.classToday || swimmingMenuDay !== classDay(Date.now()))) {
       $('careReceipt').textContent = swimLessonHint(); renderShop();
     }
     if (bathStage !== dog.bath?.stage) {

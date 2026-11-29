@@ -7,7 +7,9 @@ import { buildKennel, KENNEL } from './kennel.js';
 import { commands, commandPose, neutralDogPose, practice, MASTERY, launchDisc, discAt } from './dog-play.js';
 import { createGate } from './gate.js';
 
-import { advanceCare, advanceRainCare, advanceAway, settleBoarding, bookBoarding, freshCare, careLabel, services, DIRTY_AFTER, MEAL, HUNGRY, SWIM_LESSON_PRICE } from './dog-care.js';
+import { advanceCare, advanceRainCare, advanceAway, settleBoarding, bookBoarding, freshCare, careLabel, services, DIRTY_AFTER, MEAL, HUNGRY } from './dog-care.js';
+
+import { classDay, enrollSwimming, finishSwimmingClass, settleSwimmingDays } from './dog-school.js';
 
 const KEY = 'xcn_dog_v1';
 const LEASH = 3.5;   // 狗链长度（米）：拴上以后只能在这一圈里走
@@ -94,6 +96,8 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
   // 离线这段时间：肚子饿了会自己去吃狗盆里的
   if (st.has) {
     const upgrading = !st.care;
+    if (st.lesson && !st.swimPack) st.lesson = null;
+    settleSwimmingDays(st, lastFrame, st.t || lastFrame);
     st.care ??= freshCare();
     const away = settleBoarding(st, st.t || lastFrame, lastFrame);
     if (upgrading) {
@@ -192,7 +196,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     if (st.has) return false;
     Object.assign(st, {
       has: true, name: name || DOG_NAMES[Math.floor(Math.random() * DOG_NAMES.length)], full: 80, loyal: 10,
-      care: freshCare(), skills: {}, bath: null, boarding: null, lesson: null, swims: false, waterRisk: null,
+      care: freshCare(), skills: {}, bath: null, boarding: null, lesson: null, swims: false, swimGoal: null, swimClasses: 0, swimLastDay: null, swimPack: null, waterRisk: null,
       returning: false, leading: false, chain: null, location: null, died: false, deathCause: null,
     });
     crossing = escapeBank = null;
@@ -312,15 +316,17 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     if (walkTo(point.x, point.z, point.swim ? 1.45 : 2.4, dt) >= .14) return;
     if (++progress.step === lesson.points.length) {
       st.lesson = null;
-      st.swims = true;
+      finishSwimmingClass(st, true);
+      settleSwimmingDays(st, Date.now(), lastFrame);
       mode = 'idle';
-      notify('🏊 ' + st.name + '游泳课毕业了！现在可以游过村西小河。');
+      notify(st.swims ? '🏊 ' + st.name + '游泳课毕业了！现在可以游过村西小河。' : '🏊 今天的游泳课完成了！已上 ' + st.swimClasses + ' 节。');
     }
     save();
   }
 
   function update(dt, ppos, pface, caretaker = null, rain = 0) {
     const now = Date.now();
+    if (classDay(now) !== classDay(lastFrame) && settleSwimmingDays(st, now, lastFrame)) save();
     const elapsed = settleBoarding(st, lastFrame, now);
     lastFrame = now;
     if (!st.has) { D.root.visible = wake.visible = false; return; }
@@ -585,8 +591,17 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       escapeBank = water.bank(pos);
       return true;
     },
-    startLesson(owner, wallet) {
-      if (!lesson || !api.near(owner) || st.swims || st.lesson || st.bath || st.boarding || st.chain || st.returning || frisState || st.care.sick || !wallet.spend(SWIM_LESSON_PRICE)) return false;
+    get swimPack() { return st.swimPack; },
+    get swimClasses() { return st.swimClasses || 0; },
+    get classToday() { return st.swimPack?.day === classDay(Date.now()); },
+    get staffClass() { return api.classToday && st.boarding?.until > Date.now(); },
+    enrollLesson(wallet) {
+      if (!lesson || !enrollSwimming(st, Date.now(), wallet)) return false;
+      save(); return true;
+    },
+    startLesson(owner, assisted = false) {
+      if (!lesson || !api.classToday || st.lesson || st.bath || st.chain || st.returning || frisState || st.care.sick) return false;
+      if (assisted ? !api.staffClass : st.boarding || !api.near(owner)) return false;
       st.lesson = { step: 0 };
       st.leading = false;
       rewardCommand = null;
