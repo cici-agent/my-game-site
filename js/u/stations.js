@@ -59,7 +59,7 @@ function renderCoins(el, { games, me }) {
 }
 
 // ---------- 🏠 创作星球 ----------
-function renderCreate(el, { me }) {
+async function renderCreate(el, { me }) {
   el.innerHTML = `<div class="create-links">
       <a class="create-link" href="ai-create.html?from=create"><div class="ic">✨</div><div><h3>AI 游戏工坊</h3><p>把你的点子变成能玩的游戏</p></div><span class="go">开始创作</span></a>
       <a class="create-link" href="upload.html?from=create"><div class="ic">📤</div><div><h3>上传游戏</h3><p>已经做好的游戏文件，直接上传发布</p></div><span class="go">去上传</span></a>
