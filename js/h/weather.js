@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 export const WEATHER = {
   clear: { name: '晴天', icon: '☀️', light: 1, clouds: .35 },
-  cloudy: { name: '多云', icon: '⛅', light: .86, clouds: .8, drying: .8 },
-  overcast: { name: '阴天', icon: '☁️', light: .66, clouds: 1, drying: .7 },
+  cloudy: { name: '多云', icon: '⛅', light: .87, clouds: 0, cover: 1, sun: .78, drying: .8 },
+  overcast: { name: '阴天', icon: '☁️', light: .81, clouds: 0, cover: 2, sun: .20, drying: .7 },
   fog: { name: '雾天', icon: '🌫️', light: .74, clouds: .9, fog: 31, drying: .8 },
   rain: { name: '小雨', icon: '🌧️', light: .66, clouds: 1, rain: .32 },
   heavy: { name: '大雨', icon: '🌧️', light: .51, clouds: 1, rain: .68 },
@@ -38,7 +38,7 @@ export function createWeather({ scene, sun, hemi, clouds, sheltered, puddleSite 
   const marker = new THREE.Object3D();
   const gray = new THREE.Color(0x9cabb3);
   const sites = [];
-  let forced = '', wet = 0, fogNear = 320, fogFar = 820, light = 1, cellX, cellZ, lightning = 0, thunder = 0, nextBolt = 3, splash = 0, stepped = false;
+  let forced = '', sunShade = 1, wet = 0, fogNear = 320, fogFar = 820, light = 1, cellX, cellZ, lightning = 0, thunder = 0, nextBolt = 3, splash = 0, stepped = false;
   let audio, rainVolume;
   function setupAudio() {
     if (!audio) {
@@ -87,7 +87,9 @@ export function createWeather({ scene, sun, hemi, clouds, sheltered, puddleSite 
       }
       if (thunder > 0 && (thunder -= dt) <= 0) thunderSound();
       lightning = Math.max(0, lightning - dt);
-      sun.intensity *= light;
+      const passingCloud = state === WEATHER.cloudy ? .64 + .36 * Math.sin(t * .22) : .95;
+      sunShade += ((state.sun ?? 1) * passingCloud - sunShade) * blend;
+      sun.intensity *= light * sunShade;
       hemi.intensity = hemi.intensity * light + lightning * 3;
       if (rainVolume) rainVolume.gain.setTargetAtTime(rain * (sheltered(player) ? .025 : .085), audio.currentTime, .18);
       streaks.visible = !!rain && !overview;
