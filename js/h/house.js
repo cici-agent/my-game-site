@@ -8,8 +8,7 @@ import { BED_RATE } from './stamina.js';
 
 export const HOUSE_NAMES = { 1: '小木棚', 2: '小木屋', 3: '砖瓦小屋', 4: '两层小楼', 5: '花园小别墅' };
 const CANDLE_LIFE = 30 * 60, OIL_LIFE = 2 * 3600;   // 现实里的秒：蜡烛只烧半小时（用户定的），油灯 2 小时（不跟着管理员加速走）
-// 电费（用户说：用电灯的房子要交电费，但要特别低）：每盏电灯开着，每个现实小时 0.5 菜币；攒够 1 菜币自动扣
-export const POWER_RATE = .5;
+import { POWER_RATE, spendElectricity } from './electricity.js';
 const CAB_CAP = { 1: 9, 2: 18, 3: 27, 4: 45, 5: 72 };
 
 // 房子在空地里的中心（空地自己的坐标，门朝 +z，也就是朝路）
@@ -103,13 +102,15 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   if (!st) st = { level: 1, cabinet: [{ key: 'candle', n: 3 }], candles: {}, lights: {}, doors: {}, safe: [], t: Date.now() };
   st.candles = Array.isArray(st.candles) ? { c0: st.candles[0], c1: st.candles[1] } : (st.candles || {});
   st.lights ||= {}; st.doors ||= {}; st.safe ||= [];
+  st.powerCredit = Number.isFinite(st.powerCredit) ? Math.max(0, st.powerCredit) : 0;
+  let lastPower = st.powerAt || st.t || Date.now();
   if (st.door !== undefined) { st.doors.front = !!st.door; delete st.door; }
   const cabinet = createBag(CAB_CAP[st.level] || 9, 50);
   cabinet.slots = (st.cabinet || []).slice(0, cabinet.cap).map(x => x || null);
   const safe = createBag(12, 99);
   safe.slots = st.safe.slice(0, 12).map(x => x || null);
   { const away = Math.max(0, (Date.now() - (st.t || Date.now())) / 1000); for (const k in st.candles) st.candles[k] = Math.max(0, st.candles[k] - away); }
-  function persist() { if (!save) return; st.cabinet = cabinet.slots; st.safe = safe.slots; st.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  function persist() { if (!save) return; st.cabinet = cabinet.slots; st.safe = safe.slots; st.powerAt = lastPower; st.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
 
   // 当前这一级的东西
   let L, root, roof, upper, things, solids, walls, inner, lights, doors, stairs, floorH;
@@ -331,6 +332,13 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
       if (r && r.light) lights.push({ ...r.light, id: f.id || f.type + f.x, room: f.room, floor: f.up ? 1 : 0 });
       if (r && r.thing) things.push({ ...r.thing, type: f.type, bx: f.x, bz: f.z, by: fy + (f.up ? floorH : 0), ry: f.ry || 0, x: f.x + (r.thing.dx || 0) * Math.cos(f.ry || 0) + (r.thing.dz || 0) * Math.sin(f.ry || 0), z: f.z - (r.thing.dx || 0) * Math.sin(f.ry || 0) + (r.thing.dz || 0) * Math.cos(f.ry || 0), floor: f.up ? 1 : 0, id: f.id || f.type + f.x, room: f.room });
     });
+    if (wallet && lights.some(l => l.kind === 'electric')) {
+      const x = dx + dw / 2 + 1.45;
+      add(BOX, M({ color: 0x626965 }), [x, fy + 1.42, D - .16], [.43, .55, .20]);
+      add(BOX, M({ color: 0xcbe5a4 }), [x, fy + 1.51, D - .28], [.28, .17, .045]);
+      add(SPH, M({ color: 0xfbb94d }), [x, fy + 1.27, D - .30], [.05, .05, .03]);
+      things.push({ kind: 'powerMeter', x, z: D - .93, floor: 0 });
+    }
     things.push({ kind: 'door', x: dx, z: D, floor: 0, id: 'front' });
     lights.forEach(l => { if (l.kind === 'candle' || l.kind === 'oil') { const max = l.kind === 'oil' ? OIL_LIFE : CANDLE_LIFE;
       if (st.candles[l.id] === undefined) st.candles[l.id] = max * (lights.indexOf(l) ? .6 : 1);
@@ -532,7 +540,26 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     return best ? best.t : null;
   }
   const lightOf = t => lights.find(l => l.id === t.id);
-  const roomOn = room => !!st.lights[room];
+  const roomOn = room => (!wallet || st.powerCredit > 0) && !!st.lights[room];
+  function settlePower(now = Date.now()) {
+    const seconds = (now - lastPower) / 1000;
+    lastPower = Math.max(now, lastPower);
+    if (!wallet) return;
+    const burning = lights.filter(l => l.kind === 'electric' && st.lights[l.room]);
+    if (!burning.length) return;
+    st.powerCredit = spendElectricity(st.powerCredit, burning.length, seconds);
+    if (st.powerCredit > 0) return;
+    burning.forEach(l => { st.lights[l.room] = false; });
+    persist();
+    notify('⚡ 电费余额用完了，电灯已自动关闭。');
+  }
+  const creditText = () => st.powerCredit > 0 && st.powerCredit < .01 ? '不足 0.01' : st.powerCredit.toFixed(2);
+  function addPowerCredit(amount) {
+    settlePower();
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > 10000 || !wallet?.spend(amount)) return false;
+    st.powerCredit += amount;
+    persist(); return true;
+  }
   const DOOR_TEXT = { rope: '薄木板门，用草绳拴着 —— 不太安全', latch: '实木门 + 铁插销 —— 比草绳结实', arch: '拱形木门 + 钥匙锁 —— 要撞很久才撞得开', double: '包铁皮的双开门 + 门铃 —— 很难撞开', grand: '大拱门 + 密码锁 + 警铃 —— 几乎撞不开' };
   function describe(t, item) {
     if (t.kind === 'door') {
@@ -546,7 +573,8 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     if (t.kind === 'bed') return { label: `🛏️ 在${t.name}上睡觉`, sub: `睡觉回体力（${t.name}：每分钟 +${Math.round((BED_RATE[t.type] || .06) * 60)}）· 时间照常走`, can: true };
     if (t.kind === 'stove') return { label: '🍳 灶台', sub: '选中生的东西按 E 做饭', can: false };
     if (t.kind === 'greenhouse') return { label: '🌱 温室', sub: '冬天也能种菜（和天气一起做）', can: false };
-    if (t.kind === 'switch') return { label: roomOn(t.room) ? '💡 关灯' : '💡 开灯', sub: `电灯不会烧完 · 电费：每盏开 1 小时 ${POWER_RATE} 菜币（已经交了 ${st.paid || 0} 菜币）`, can: true };
+    if (t.kind === 'powerMeter') return { label: '⚡ 给电表充值', sub: `余额 ${creditText()} 菜币 · 每盏每小时 ${POWER_RATE} 菜币`, can: true };
+    if (t.kind === 'switch') return { label: roomOn(t.room) ? '💡 关灯' : '💡 开灯', sub: st.powerCredit > 0 ? `电费余额 ${creditText()} 菜币` : '电费余额为零，到门边电表充值', can: true };
     if (t.kind === 'fire') return { label: st.lights.fire ? '🔥 把壁炉的火灭掉' : '🔥 点壁炉', sub: '又亮又暖', can: true };
     if (t.kind === 'candle') {
       const l = lightOf(t), left = st.candles[t.id] || 0, oil = l && l.kind === 'oil', need = oil ? 'oil' : 'candle', nm = oil ? '灯油' : '蜡烛';
@@ -566,7 +594,13 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     if (t.kind === 'cabinet') return { open: 'cabinet' };
     if (t.kind === 'safe') return { open: 'safe' };
     if (t.kind === 'bed') { const [wx, wz] = toWorld(t.bx, t.bz); return { sleep: { name: t.name, top: { bedStraw: .7, bedWood: .82, bedSoft: .97, bedDouble: 1, bedCanopy: 1.1 }[t.type] || .8, rate: BED_RATE[t.type] || .06, x: wx, z: wz, y: t.by, yaw: plot.rot + t.ry } }; }
-    if (t.kind === 'switch') { if (!roomOn(t.room) && wallet && wallet.get() < 1 && (st.bill || 0) > 0) return { msg: '⚡ 没有菜币交电费，灯开不了' }; st.lights[t.room] = !roomOn(t.room); persist(); return { msg: st.lights[t.room] ? '💡 灯开了' : '💡 灯关了' }; }
+    if (t.kind === 'powerMeter') return { power: true };
+    if (t.kind === 'switch') {
+      settlePower();
+      if (!roomOn(t.room) && wallet && st.powerCredit <= 0) return { msg: '⚡ 电费余额为零，先去门边的电表充值。' };
+      st.lights[t.room] = !roomOn(t.room);
+      persist(); return { msg: st.lights[t.room] ? '💡 灯开了' : '💡 灯关了' };
+    }
     if (t.kind === 'fire') { st.lights.fire = !st.lights.fire; persist(); return { msg: st.lights.fire ? '🔥 壁炉点起来了' : '🔥 火灭了' }; }
     if (t.kind === 'candle') {
       const l = lightOf(t), oil = l && l.kind === 'oil', need = oil ? 'oil' : 'candle';
@@ -585,9 +619,9 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
       d.leaves.forEach((p, i) => p.rotation.y = (d.leaves.length > 1 ? (i ? 1 : -1) : -1) * d.ang * 1.6); });
     const dark = darkness();
     for (const k in st.candles) st.candles[k] = Math.max(0, st.candles[k] - dt);   // 管理员的加速只加速菜，不加速蜡烛
-    let powered = 0;
+    settlePower();
     lights.forEach((l, i) => {
-      let on = false, pow = l.power;
+      let on = false, pow = l.power * (l.kind === 'auto' ? 1 : l.kind === 'electric' ? 2.8 : 2);
       if (l.kind === 'candle') { const max = CANDLE_LIFE, left = (st.candles[l.id] || 0) / max; on = left > 0;
         l.wax.scale.y = .04 + .26 * Math.max(.05, left); l.wax.position.y = 1.94 + l.wax.scale.y / 2;
         l.flame.visible = on; l.flame.position.y = l.wax.position.y + l.wax.scale.y / 2 + .06; l.flame.scale.set(1 + Math.sin(t0 * 17 + i) * .12, 1 + Math.sin(t0 * 11 + i * 2) * .2, 1);
@@ -597,7 +631,6 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
       else if (l.kind === 'fire') { on = !!st.lights.fire; l.flame.forEach((f, k) => { f.visible = on; f.scale.set(1 + Math.sin(t0 * 12 + k) * .15, 1 + Math.sin(t0 * 9 + k * 2) * .25, 1); }); pow *= 1 + Math.sin(t0 * 11) * .15 + Math.sin(t0 * 23) * .08; }
       else if (l.kind === 'auto') { on = dark > .3; l.bulb.material.emissiveIntensity = on ? 2 : 0; }
       l.light.intensity = on ? pow : 0;
-      if (on && (l.kind === 'electric' || l.kind === 'auto')) powered++;
     });
     // 人在屋里：屋顶变透明；在一楼时二楼也变透明，好看到屋里
     const ins = playerPos && inside(playerPos) && !firstPerson, fl = playerPos ? floorOf(playerPos.y) : 0;
@@ -608,26 +641,16 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     upper.traverse(o => { if (o.isMesh && o.material) { o.material.opacity = upFade; o.castShadow = upFade > .5; } });
     upper.visible = upFade > .05;
     roof.children.forEach(o => { if (o.userData.smoke !== undefined) { const k = o.userData.smoke; o.position.y += dt * .5; o.scale.multiplyScalar(1 + dt * .2); if (o.position.y > fyNow() + 12) { o.position.y -= 2; o.scale.setScalar(.35 + k * .15); } } });
-    // 电费：按开着的电灯数慢慢累计，攒够 1 菜币扣一次；没钱了就停电
-    if (powered && wallet) {
-      st.bill = (st.bill || 0) + powered * POWER_RATE * dt / 3600;
-      if (st.bill >= 1) {
-        const n = Math.floor(st.bill);
-        if (wallet.spend(n)) { st.bill -= n; st.paid = (st.paid || 0) + n; }
-        else { st.lights = {}; persist(); notify('⚡ 菜币不够交电费，停电了'); }
-      }
-    }
     saveT += dt; if (saveT > 3) { saveT = 0; persist(); }
   }
 
   const debug = {
     giveCandles(bag) { const ok = bag.add('candle', 3); persist(); return ok; },
-    setLevel(l) { st.level = l; build(); persist(); },
+    setLevel(l) { settlePower(); st.level = l; build(); persist(); },
     get level() { return st.level; },
-    bill(v) { st.bill = v; },   // 测试用
   };
   build();
-  return { update, collide, inside, groundAt, floorOf, nearThing, describe, act, cabinet, safe, persist, debug,
+  return { addPowerCredit, creditText, update, collide, inside, groundAt, floorOf, nearThing, describe, act, cabinet, safe, persist, debug,
     get level() { return st.level; }, get name() { return HOUSE_NAMES[st.level]; },
     doorWorld: () => toWorld(L.door.x, L.D + 1.4) };
 }

@@ -178,9 +178,9 @@
   #chestUI .veg, .slot.ghost .veg { font-size: 26px; }
   body.touch #chestUI .grid { grid-template-columns: repeat(6, 40px); } body.touch #chestUI .grid.bagrow { grid-template-columns: repeat(7, 40px); }
   body.touch #chestUI .slot { width: 40px; height: 40px; }
-  #mayorVisit { box-sizing: border-box; width: min(26rem, 92vw); max-height: 85vh; color: #382e23; border: 2px solid #846542; border-radius: 18px; background: #fff6df; padding: 20px; box-shadow: 0 14px 50px #33231266; }
-  #mayorVisit::backdrop { background: #18251b88; }
-  #mayorVisit h2 { margin: 0; font-size: 1.3rem; }
+  #powerMeter, #mayorVisit { box-sizing: border-box; width: min(26rem, 92vw); max-height: 85vh; color: #382e23; border: 2px solid #846542; border-radius: 18px; background: #fff6df; padding: 20px; box-shadow: 0 14px 50px #33231266; }
+  #powerMeter::backdrop, #mayorVisit::backdrop { background: #18251b88; }
+  #powerMeter h2, #mayorVisit h2 { margin: 0; font-size: 1.3rem; }
   #mayorVisit p { line-height: 1.5; }
   #mayorVisit button, #mayorVisit select { font: inherit; padding: 8px; border: 1px solid #a79173; border-radius: 8px; }
   #mayorVisit button { cursor: pointer; background: #fffdf5; }
@@ -190,7 +190,9 @@
   #mayorCoins { width: 5em; }
   #mayorVisit form { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
   #mayorVisit select { max-width: 65%; }
-  #mayorClose { float: right; }
+  #powerMeter input { width: 7em; }
+  #powerMeter input, #powerMeter button { font: inherit; padding: 7px; }
+  #powerClose, #mayorClose { float: right; }
   #mayorErrand { border-top: 1px solid #d4bd99; margin-top: 16px; padding-top: 12px; }
   #mayorErrand p { margin: 6px 0; }
 </style>
@@ -211,6 +213,18 @@
 <div id="toast"></div>
 <div id="guide"></div>
 <div id="talk"></div>
+<dialog id="powerMeter" aria-labelledby="powerTitle">
+  <button id="powerClose" type="button">关闭</button>
+  <h2 id="powerTitle">家用电表</h2>
+  <p id="powerBalance"></p>
+  <p>每盏电灯开启一小时用掉 0.5 菜币。</p>
+  <form id="powerForm">
+    <label for="powerAmount">充值菜币</label>
+    <input id="powerAmount" type="number" required min="1" max="10000" step="1" value="5">
+    <button>充值</button>
+  </form>
+  <p id="powerReceipt" role="status"></p>
+</dialog>
 <dialog id="mayorVisit" aria-labelledby="mayorTitle">
   <button id="mayorClose" aria-label="结束交谈">告辞</button>
   <h2 id="mayorTitle">村长</h2><small id="mayorBond"></small>

@@ -5,6 +5,7 @@ import { buildAvatar } from '../p/avatar.js';
 import { L, createLayout, ribbon } from './layout.js';
 import { doMayorErrand, mayorErrand, visitMayor } from './mayor.js';
 import { createGarden, CROPS, LEVELS, itemInfo, chooseSide, inGarden, plotToWorld, worldToPlot } from './garden.js';
+import { createStreetlights } from './streetlights.js';
 import { createHouse, inHouse, HOUSE_NAMES } from './house.js';
 import { createGate, fenceMaterial, PEN_FENCE } from './gate.js';
 import { BOARDING_PRICE, BOARDING_MAX_DAYS, services as petServices } from './dog-care.js';
@@ -207,6 +208,9 @@ const bridgeHeight = createRiverCrossings(scene, [streamFootbridge, ...LAY.roads
   ...LAY.lanes.filter(lane => lane.plotIds.every(id => activePlots.has(id - 1))),
 ]);
 const riverDepthAt = p => bridgeHeight(p) ? 0 : streamDepth(p);
+
+const updateStreetlights = createStreetlights(scene, LAY.roads, (x, z) =>
+  !onPlot(x, z, 1) && !byStream(x, z, 4) && !inShopArea(x, z, 2), addPropCollider);
 
 // ---------- 空地块：浅一点的草坪 + 一圈木栅栏（用户说：一竖一竖的木桩改成一整圈栅栏，门口有大栅栏门，能用钥匙锁） ----------
 const plotLawn = flatMat(0xa3db74, 2), plotBorder = flatMat(0x8cc462, 1);
@@ -575,7 +579,7 @@ const keys = {};
 let overview = false;
 const cam = { yaw: LAY.spawn.yaw, pitch: .3, dist: 13 };   // 离得远一点：整个人从头到脚都看得见   // 相机在玩家南边，看向北边的广场
 addEventListener('keydown', e => {
-  if ($('mayorVisit').open) return;
+  if ($('mayorVisit').open || $('powerMeter').open) return;
   if ($('nameUI').classList.contains('show')) return;   // 正在打狗的名字
   if (shopOpen && (e.target instanceof HTMLElement) && e.target.closest('#shopUI button, #shopUI select')) {
     if (e.code === 'Escape') closeShop();
@@ -634,6 +638,7 @@ function selItem() { if (sel < TOOLS.length) return TOOLS[sel].key; const sl = g
 function select(i) { if (i < 0 || i >= hotbarLen()) return; sel = i; renderBag(); const it = selItem(); toast(it ? (sel < TOOLS.length ? TOOLS[sel].name : itemInfo(it).name) : '空格子'); }
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2000); }
 function doAction() {
+  if ($('powerMeter').open) return;
   if (sleeping) return wakeUp();
   if (!shopOpen && !chestOpen && dog.rescue(player.pos)) return toast('🐾 抱住小狗了，正在往岸边走！');
   if (!shopOpen && !chestOpen && waterAction()) return;
@@ -661,6 +666,7 @@ function doAction() {
   if (!nearBed && nearGate) { toast(gateAct(nearGate, selItem())); return renderBag(); }
   if (!nearBed && nearHouse) {
     const r = house.act(nearHouse, selItem(), garden.bag);
+    if (r && r.power) return openPowerMeter();
     if (r && r.open) return openChest(r.open);
     if (r && r.sleep) return goSleep(r.sleep);
     if (r && r.msg) toast(r.msg);
@@ -1190,7 +1196,7 @@ const TP_MIN = 50;
 const plazaAngle = Math.atan2(ROAD_SPAWN.x, ROAD_SPAWN.z);
 const petStore = shops.find(store => store.kind === 'pet');
 function teleport(destination) {
-  if (sleeping || chestOpen || shopOpen || $('mayorVisit').open || $('nameUI').classList.contains('show')) return;
+  if (sleeping || chestOpen || shopOpen || $('mayorVisit').open || $('powerMeter').open || $('nameUI').classList.contains('show')) return;
   if (destination === 'home' && !metMayor) return toast('🏛️ 先去镇政府找镇长领一块空地');
   const testStream = destination === 'stream';
   if (testStream && ME?.profile?.role !== 'admin') return;
@@ -1738,7 +1744,23 @@ function renderSta() {
   el.classList.toggle('low', v < 25); el.classList.toggle('zero', v <= 0); el.classList.toggle('zz', !!sleeping);
 }
 // ---------- 小卖部：买种子、树苗、蜡烛、杀虫剂；把菜卖掉换菜币 ----------
-function renderMoney() { $('money').innerHTML = `<b>🥕 ${garden.wallet.get()}</b> 菜币`; }
+function renderPowerMeter() {
+  $('powerBalance').textContent = `电费余额 ${house.creditText()} 菜币，钱包有 ${garden.wallet.get()} 菜币。`;
+}
+function openPowerMeter() {
+  Object.keys(keys).forEach(key => { keys[key] = false; });
+  $('powerReceipt').textContent = '';
+  renderPowerMeter();
+  $('powerMeter').showModal();
+}
+$('powerClose').onclick = () => $('powerMeter').close();
+$('powerForm').onsubmit = event => {
+  event.preventDefault();
+  const amount = $('powerAmount').valueAsNumber;
+  $('powerReceipt').textContent = house.addPowerCredit(amount) ? `已充值 ${amount} 菜币。` : '钱包余额不足，或充值金额无效。';
+  renderMoney();
+};
+function renderMoney() { if ($('powerMeter').open) renderPowerMeter(); $('money').innerHTML = `<b>🥕 ${garden.wallet.get()}</b> 菜币`; }
 let swimmingMenuDay;
 let boardingDays = 1;
 function renderShop() {
@@ -2072,7 +2094,7 @@ function step(dt) {
   if (keys.KeyA || keys.ArrowLeft) mx -= 1;
   if (keys.KeyD || keys.ArrowRight) mx += 1;
   if (joy.id !== null) { mx = joy.x; my = joy.y; }
-  if (chestOpen || shopOpen || sleeping || $('mayorVisit').open) mx = my = 0;
+  if (chestOpen || shopOpen || sleeping || $('mayorVisit').open || $('powerMeter').open) mx = my = 0;
   const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
   // 体力：用光了走得很慢、跑不动、跳不起来；快用光时也跑不快
   const tired = stamina.empty, running = (keys.ShiftLeft || keys.ShiftRight) && !tired;
@@ -2172,6 +2194,7 @@ renderer.setAnimationLoop(() => {
   updateStream(t, player.pos, overview);
   showTank();
   house.update(dt, player.pos, firstPerson && !overview);
+  updateStreetlights(darkness(), player.pos, overview);
   renderSta();
   shops.forEach(s => s.update(dt, player.pos));
   if (dog.leading && !garden.bag.count('leash')) dog.releaseLead();
