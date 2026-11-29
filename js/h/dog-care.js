@@ -18,7 +18,13 @@ export function careLabel(st) {
   return '健康';
 }
 
-export function advanceCare(st, seconds) {
+export function advanceRainCare(st, seconds, rain) {
+  if (!st.has || st.care.sick || !rain) return;
+  st.care.riskLeft -= seconds * rain / 3600;
+  if (st.care.riskLeft <= 0) st.care.sick = true;
+}
+
+export function advanceCare(st, seconds, rain = 0) {
   if (!st.has || seconds <= 0) return;
   const care = st.care;
   const cleanSeconds = Math.min(seconds, Math.max(0, DIRTY_AFTER - care.sinceBath));
@@ -27,6 +33,7 @@ export function advanceCare(st, seconds) {
     care.riskLeft -= (cleanSeconds + 5 * (seconds - cleanSeconds)) / (72 * HOUR);
     if (care.riskLeft <= 0) care.sick = true;
   }
+  advanceRainCare(st, seconds, rain);
   const hungrySeconds = Math.max(0, seconds - st.full / HUNGER_RATE);
   if (st.full > 0) care.starving = 0;
   st.full = Math.max(0, st.full - seconds * HUNGER_RATE);

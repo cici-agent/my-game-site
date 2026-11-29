@@ -7,7 +7,7 @@ import { buildKennel, KENNEL } from './kennel.js';
 import { commands, commandPose, neutralDogPose, practice, MASTERY, launchDisc, discAt } from './dog-play.js';
 import { createGate } from './gate.js';
 
-import { advanceCare, advanceAway, settleBoarding, bookBoarding, freshCare, careLabel, services, DIRTY_AFTER, MEAL, HUNGRY, SWIM_LESSON_PRICE } from './dog-care.js';
+import { advanceCare, advanceRainCare, advanceAway, settleBoarding, bookBoarding, freshCare, careLabel, services, DIRTY_AFTER, MEAL, HUNGRY, SWIM_LESSON_PRICE } from './dog-care.js';
 
 const KEY = 'xcn_dog_v1';
 const LEASH = 3.5;   // 狗链长度（米）：拴上以后只能在这一圈里走
@@ -319,7 +319,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     save();
   }
 
-  function update(dt, ppos, pface, caretaker = null) {
+  function update(dt, ppos, pface, caretaker = null, rain = 0) {
     const now = Date.now();
     const elapsed = settleBoarding(st, lastFrame, now);
     lastFrame = now;
@@ -335,7 +335,10 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     if (elapsed > 5) {
       advanceAway(st, elapsed);
       showBowl(); save();
-    } else advanceCare(st, elapsed);
+    } else {
+      advanceCare(st, elapsed, rain);
+      if (st.boarding && now < st.boarding.until) advanceRainCare(st, dt, rain);
+    }
     if (!st.has) {
       if (frisState) dropDisc();
       D.root.visible = fris.visible = chainLine.visible = stake.visible = wake.visible = false;

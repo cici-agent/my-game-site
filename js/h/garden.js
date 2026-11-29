@@ -442,8 +442,8 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   }
 
   // ---------- 时间往前走（游戏秒） ----------
-  function stepBed(b, gs, irrigating = false) {
-    b.moist = Math.max(0, b.moist - gs / (b.moist > 1 ? DRY_TIME / 2 : DRY_TIME));
+  function stepBed(b, gs, irrigating = false, drying = 1) {
+    b.moist = Math.max(0, b.moist - gs * drying / (b.moist > 1 ? DRY_TIME / 2 : DRY_TIME));
     if (irrigating) b.moist = Math.max(b.moist, .72);
     if (b.guard) b.guard = Math.max(0, b.guard - gs);
     if (!b.crop) { b.eat = 0; return null; }
@@ -553,7 +553,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     bd.iconCh = ch; bd.icon.clear(); if (ch) bd.icon.add(iconSprite(ch));
   }
 
-  function update(dt) {
+  function update(dt, rain = 0, drying = 1) {
     anim += dt; if (gate) gate.update(dt);
     // 门被撞开了：门一直开着；时间到了自己关上（原来锁着的再锁上）
     if (gate && remote) { const br = brokenUntil > Date.now(); if (br && !gate.open) { if (gate.locked) gate.setLock(false); gate.toggle(); } else if (!br && brokenUntil && gate.open) { brokenUntil = 0; const g0 = remote.gate || {}; if (!g0.open) gate.toggle(); if (g0.locked) gate.setLock(true); } }
@@ -561,17 +561,19 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     const now = Date.now();
     const elapsed = Math.max(0, (now - lastWaterTick) / 1000);
     lastWaterTick = now;
-    const resumed = !!tank() && elapsed > 5;
+    const resumed = !rain && !!tank() && elapsed > 5;
     if (resumed) catchUp(elapsed, st.beds.slice(0, active));
-    if (!resumed) drawTank(elapsed);
-    const irrigating = !!tank()?.water;
+    if (!rain && !resumed) drawTank(elapsed);
+    const irrigating = !rain && !!tank()?.water;
     light = daylight();
     const bugEvents = stepBugs(st.beds.slice(0, active), gs);
     bugEvents.forEach(([kind, b]) => { const bd = beds.find(x => x.st === b); if (kind === 'flyOut' && bd) flyAway(bd); if (kind === 'bug' || kind === 'flyIn') emit('bug', bd); });
     beds.forEach((bd, i) => {
       const on = i < active; bd.g.visible = on;
       if (!on) return;
-      const b = bd.st, ev = stepBed(b, gs, irrigating);
+      const b = bd.st;
+      if (rain) b.moist = Math.max(b.moist, Math.min(1, b.moist + dt * (.09 + rain * .14)));
+      const ev = stepBed(b, gs, irrigating, rain ? 0 : drying);
       if (ev) emit(ev, bd);
       if (bd.key !== b.crop) rebuildPlants(bd);
       bd.plants.forEach((p, k) => { p.root.visible = p.tree || k < b.plants; p.set(b.g, b.phase); });
