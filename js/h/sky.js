@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 白天晚上 =====
 // 用户定的：一天 40 分钟，其中晚上 15 分钟；晚上植物长得慢。
 // 所有人同一个时间：按真实时钟算（1 个游戏小时 = 100 秒）。
@@ -7,12 +8,12 @@ import * as THREE from 'three';
 export const DAY_SECONDS = 40 * 60, GAME_HOUR = DAY_SECONDS / 24;
 const OFFSET_KEY = 'xcn_time_offset';
 let offsetH = 0;
-try { offsetH = +localStorage.getItem(OFFSET_KEY) || 0; } catch (e) {}
+try { offsetH = +homesteadStorage.getItem(OFFSET_KEY) || 0; } catch (e) {}
 // 现在是游戏里的几点（0~24）
 export function gameHour() { return (((Date.now() / 1000) / GAME_HOUR + offsetH) % 24 + 24) % 24; }
 // 管理员测试：跳到某个时间（只改自己这台电脑看到的时间）
-export function jumpTo(h) { const now = ((Date.now() / 1000) / GAME_HOUR) % 24; offsetH = ((h - now) % 24 + 24) % 24; try { localStorage.setItem(OFFSET_KEY, offsetH); } catch (e) {} }
-export function resetTime() { offsetH = 0; try { localStorage.removeItem(OFFSET_KEY); } catch (e) {} }
+export function jumpTo(h) { const now = ((Date.now() / 1000) / GAME_HOUR) % 24; offsetH = ((h - now) % 24 + 24) % 24; try { homesteadStorage.setItem(OFFSET_KEY, offsetH); } catch (e) {} }
+export function resetTime() { offsetH = 0; try { homesteadStorage.removeItem(OFFSET_KEY); } catch (e) {} }
 
 // 天有多黑：0 白天 → 1 晚上，天亮和黄昏慢慢变
 export function darkness(h = gameHour()) {

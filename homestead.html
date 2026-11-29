@@ -279,7 +279,7 @@
   <div id="shopList"></div>
   <div class="tip">菜币只能在菜鸟家园里用，不能换金币 · 按 E 或 Esc 离开</div>
 </div></div>
-<div id="dbg"><button id="dbgToggle">🧪 管理员测试</button><div class="body">
+<div id="dbg" hidden><button id="dbgToggle">🧪 管理员测试</button><div class="body">
   <div class="row"><button id="dbgStream">💧 传送到小溪边</button></div>
   <div class="t">天气（只影响当前测试）</div><div class="row"><select id="dbgWeather" aria-label="测试天气"></select></div>
   <div class="t">菜园等级</div><div class="row" id="dbgLv"></div>
@@ -302,10 +302,10 @@
 <script src="auth.js"></script>
 <script type="module">
 import { loadMe } from './js/u/data.js';
+import { canEnterHomestead } from './js/h/access.js';
 document.getElementById('takeoff').onclick = () => location.href = 'index.html?takeoff=homestead';
-// 只有管理员能进；其他人送回宇宙（落在菜鸟家园，看到"正在开发中"）
 const me = await loadMe().catch(() => null);
-if (!me || me.profile.role !== 'admin') location.replace('index.html?land=homestead');
+if (!canEnterHomestead(me)) location.replace('index.html?land=homestead');
 else { window.__ME = me; import('./js/h/main.js'); }
 </script>
 </body>

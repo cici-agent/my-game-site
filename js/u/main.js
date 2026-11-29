@@ -1,5 +1,6 @@
 // ===== 小菜鸟宇宙：主程序 =====
 import * as THREE from 'three';
+import { canEnterHomestead } from '../h/access.js';
 import { loadPlanets, loadGames, loadMe, loadEquipment } from './data.js';
 import { layoutPlanets, buildPlanet, createGate, createOrbitSystem } from './planets.js?v=20261128-orbits';
 import { orbitExtent } from './orbits.js';
@@ -232,6 +233,10 @@ paintMute();
 
 // ---------- 星球广场 ----------
 async function openStation(p) {
+  if (p.kind === 'homestead' && canEnterHomestead(ME)) {
+    location.href = 'homestead.html';
+    return;
+  }
   if (p.kind === 'magic') {
     location.href = 'stone.html';
     return;
@@ -298,8 +303,7 @@ async function finishLanding() {
     location.href = 'park.html';
     return;
   }
-  // 菜鸟家园：开发中，只有管理员能进去（其他人看到"正在开发中"）
-  if (p.kind === 'homestead' && ME && ME.profile.role === 'admin') {
+  if (p.kind === 'homestead' && canEnterHomestead(ME)) {
     location.href = 'homestead.html';
     return;
   }

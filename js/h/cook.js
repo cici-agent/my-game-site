@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 做饭（烤炉、灶台） =====
 // 用户说：杀动物得到的是生肉，捞上来的鱼虾也是生的；每个人都有一个灶，要煤或者木头才能烧；
 // 烧熟了回的体力多，卖得也贵；高级房子里自己有灶台，在那里烧花的煤 / 木头少一点，速度也快
@@ -26,9 +27,9 @@ export function grillSpot(plot, side) { return { x: side * 6, z: 8 }; }
 
 // 一个“锅”：放进柴，放进生的，过一会儿变熟
 export function createCooker(kind, KEY, onDone) {
-  let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  let st = null; try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= { fuel: 0, busy: null };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const save = () => { try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
   const S = STOVES[kind];
   // 离开游戏时正在烧的：回来时已经好了
   if (st.busy && Date.now() >= st.busy.end) { const r = st.busy.raw; st.busy = null; save(); setTimeout(() => onDone(RECIPES[r]), 500); }

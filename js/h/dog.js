@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 宠物狗 =====
 // 用户定的：狗要非常可爱、呆萌；能跟它玩；商店能买飞盘、狗盆、狗粮；狗盆放在地上能加狗粮，狗粮会被吃完；
 // 饿了自己去狗盆吃，不饿就自己玩；忠诚度高的时候很喜欢你，还会帮你守着菜园，不让别人偷菜
@@ -87,12 +88,12 @@ function emoteSprite() {
 
 export function createDog({ scene, isNight = () => false, groundAt = () => 0, collide = () => {}, guardSpot = () => null, homeCenter = () => null, homeR = 38, notify = () => {}, canVisit = () => true, water = null, lesson = null, onFrisbeeBack = () => {} }) {
   let st = null;
-  try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= { has: false };
   let pos, placed = false, lastFrame = Date.now();
   st.skills ??= {};
   st.lost ??= [];
-  const save = () => { if (placed && st.has) st.location = { x: pos.x, y: pos.y, z: pos.z }; st.t = lastFrame; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const save = () => { if (placed && st.has) st.location = { x: pos.x, y: pos.y, z: pos.z }; st.t = lastFrame; try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
   // 离线这段时间：肚子饿了会自己去吃狗盆里的
   if (st.has) {
     const upgrading = !st.care;

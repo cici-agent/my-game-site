@@ -28,7 +28,7 @@ export function createNet(me) {
     presence(onPos) {
       if (!ok || !sb.channel) return { send() {} };
       const ch = sb.channel('homestead-live', { config: { broadcast: { self: false } } });
-      ch.on('broadcast', { event: 'pos' }, m => onPos(m.payload)).subscribe();
+      ch.on('broadcast', { event: 'pos' }, m => { if (m.payload?.id !== id) onPos(m.payload); }).subscribe();
       return { send(p) { try { ch.send({ type: 'broadcast', event: 'pos', payload: { id, name, ...p } }); } catch (e) {} } };
     },
   };
@@ -44,7 +44,7 @@ function label(text, color = '#2e5a2e') {
 
 export const DOG_RANGE = 40;   // 用户说：大概 4 个菜园的距离，狗能感应到你
 
-export function createNeighbors({ scene, plots, myIdx, onPath, onPlot, daylight, darkness = () => 0, isNight = () => false, buildAvatar, onBite = () => {} }) {
+export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPlot, daylight, darkness = () => 0, isNight = () => false, buildAvatar, onBite = () => {} }) {
   const homes = new Map();     // user_id → 那块空地（有人住的）
   // 用户说：游戏里每一块空地一开始都有一个小木屋、一块最低级的菜园、一个鸡舍，还有一个最低级的小池塘，别的都没有
   const EMPTY = () => ({ level: 1, beds: [], t: Date.now() });
@@ -88,7 +88,7 @@ export function createNeighbors({ scene, plots, myIdx, onPath, onPlot, daylight,
   }
   // 在线的人：小人 + 头上名字
   function onPos(p) {
-    if (!p || !p.id) return;
+    if (!p?.id || p.id === myId) return;
     let o = others.get(p.id);
     if (!o) { const av = buildAvatar('farmer'); scene.add(av.root); const tag = label(p.name || '玩家', '#2f4f8f'); tag.position.y = 2.6; av.root.add(tag); o = { av, tag, to: new THREE.Vector3(p.x, p.y || 0, p.z), face: p.face || 0, last: 0 }; av.root.position.copy(o.to); others.set(p.id, o); }
     o.to.set(p.x, p.y || 0, p.z); o.face = p.face || 0; o.last = performance.now(); o.plot = p.plot;

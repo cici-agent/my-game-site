@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 鸡和鸡舍 =====
 // 用户定的：一开始每个人都有一个最低级的鸡舍，只能养鸡；鸡舍分不同等级
 // 样子按设计画布《菜鸟家园 · 动物和它们的家》：1 级小鸡窝（住 2 只）→ 2 级红色鸡舍（5 只）→ 3 级大鸡舍（10 只，偶尔下金蛋）
@@ -111,11 +112,11 @@ function buildCoop(lv) {
 export function createCoop({ scene, plot, side, isNight = () => false, notify = () => {}, onEscape = () => {}, display = false }) {
   const KEY = 'xcn_coop_v1';
   let st = null;
-  if (!display) try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  if (!display) try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   // 一开始每个人都有一个 1 级小鸡窝，还送一只母鸡
   st ||= { lv: 1, feed: 4, eggs: 0, gold: 0, hens: [{ born: Date.now() - GROW * 1000, full: 80, next: Date.now() + EGG_MIN * 1000 }], t: Date.now() };
   if (st.built === undefined) st.built = true;   // 鸡舍能拆（用户说：养动物的地方都要能拆）
-  const save = () => { st.t = Date.now(); if (display) return; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const save = () => { st.t = Date.now(); if (display) return; try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
   const spot = coopSpot(plot, side);
   const root = new THREE.Group(); root.position.set(plot.x, 0, plot.z); root.rotation.y = plot.rot; scene.add(root);
   const holder = new THREE.Group(); holder.position.set(spot.x, 0, spot.z); root.add(holder);
@@ -278,7 +279,7 @@ export function createCoop({ scene, plot, side, isNight = () => false, notify = 
       const meat = b.baby ? 1 : 2; puff(b.x, b.z);
       holder.remove(b.m.root); birds.splice(i, 1); st.hens.splice(i, 1); save(); return meat;
     },
-    debug: { setLevel(l) { st.built = true; st.lv = l; while (st.hens.length > COOP[l].cap) st.hens.pop(); save(); build(); syncBirds(); }, layNow() { st.hens.forEach(h => { h.next = 0; h.born = Math.min(h.born, Date.now() - GROW * 1000); h.full = Math.max(h.full, 60); }); }, reset() { localStorage.removeItem(KEY); } },
+    debug: { setLevel(l) { st.built = true; st.lv = l; while (st.hens.length > COOP[l].cap) st.hens.pop(); save(); build(); syncBirds(); }, layNow() { st.hens.forEach(h => { h.next = 0; h.born = Math.min(h.born, Date.now() - GROW * 1000); h.full = Math.max(h.full, 60); }); }, reset() { homesteadStorage.removeItem(KEY); } },
     entrance: () => toWorld(0, (C ? C.RD : 2) + 1.2),
     // 拆鸡舍：鸡、蛋、饲料都没有了；以后可以在动物小铺再买一个
     demolish() { if (!st.built) return 0; const n = st.hens.length; st.built = false; st.hens = []; st.eggs = 0; st.gold = 0; st.feed = 0; st.lv = 1; save(); syncBirds(); build(); return n; },

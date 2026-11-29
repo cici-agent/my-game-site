@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 房子：五个等级（最低级、低级、中级、高级、最高级） =====
 // 最低级（用户定的）：木头小棚子；稻草床；草绳拴的门（不太安全）；小柜子；放蜡烛的地方（蜡烛会烧完，要再买）
 // 用户说：房子都要做得人能舒服地走进去；中级是电灯泡 + 开关；高级、最高级是更高级的灯 + 开关
@@ -98,7 +99,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   // ---------- 存档 ----------
   const KEY = 'xcn_house_v1';
   let st = null;
-  if (!display) try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  if (!display) try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   if (!st) st = { level: 1, cabinet: [{ key: 'candle', n: 3 }], candles: {}, lights: {}, doors: {}, safe: [], t: Date.now() };
   st.candles = Array.isArray(st.candles) ? { c0: st.candles[0], c1: st.candles[1] } : (st.candles || {});
   st.lights ||= {}; st.doors ||= {}; st.safe ||= [];
@@ -110,7 +111,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   const safe = createBag(12, 99);
   safe.slots = st.safe.slice(0, 12).map(x => x || null);
   { const away = Math.max(0, (Date.now() - (st.t || Date.now())) / 1000); for (const k in st.candles) st.candles[k] = Math.max(0, st.candles[k] - away); }
-  function persist() { if (!save) return; st.cabinet = cabinet.slots; st.safe = safe.slots; st.powerAt = lastPower; st.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  function persist() { if (!save) return; st.cabinet = cabinet.slots; st.safe = safe.slots; st.powerAt = lastPower; st.t = Date.now(); try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
 
   // 当前这一级的东西
   let L, root, roof, upper, things, solids, walls, inner, lights, doors, stairs, floorH;

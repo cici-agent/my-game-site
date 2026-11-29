@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 菜园（试玩版：数据先存在浏览器里，以后换成数据库） =====
 // 规则见《菜鸟家园-功能规划》：
 //   每块田 5 棵；种 → 浇水 → 长大 → 成熟才能收；不浇水就不长（不会枯死）
@@ -311,7 +312,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   const KEY = 'xcn_garden_v1';
   let st = null;
   if (remote) st = { level: remote.level || 1, speed: 1, beds: (remote.beds || []).map(b => ({ ...b })), fenceLv: remote.fenceLv || 1, t: remote.t || Date.now(), coins: 0, gotKey: true, bag: [] };
-  else try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  else try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   if (!st || !st.beds) st = { level: 1, speed: 1, beds: [], bag: null, t: Date.now() };
   if (st.coins === undefined) st.coins = 30;   // 菜币：刚来送 30 个；不能和金币换
   while (st.beds.length < LEVELS[4]) st.beds.push({ crop: null, g: 0, phase: 'grow', plants: PER_BED, picks: 0, moist: 0, bugs: 0, eat: 0 });
@@ -342,7 +343,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   // 每个人一开始背包里自带一把自己家的钥匙（锁门、开锁用）；用户说钥匙也可以放进箱子，所以只送一次
   if (bag.count('key') || chest.count('key')) st.gotKey = true;
   if (!st.gotKey) { if (!bag.add('key', 1)) { const old = bag.slots[0]; if (old) chest.add(old.key, old.n); bag.slots[0] = { key: 'key', n: 1 }; } st.gotKey = true; }
-  function persist() { if (!save) return; st.bag = bag.slots; st.chest = chest.slots; st.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  function persist() { if (!save) return; st.bag = bag.slots; st.chest = chest.slots; st.t = Date.now(); try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
 
   // ---------- 围起来的菜地：踩实的土地 + 一圈木栅栏（前面留门） + 小路连到空地门口 ----------
   const yard = new THREE.Group(); group.add(yard);
@@ -790,7 +791,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     setSpeed(v) { st.speed = v; persist(); },
     giveSeeds() { let n = 0; Object.keys(CROPS).forEach(k => { if (CROPS[k].kind !== 'tree' && CROPS[k].lv <= st.level && bag.add('seed_' + k, 5)) n++; }); persist(); return n; },
     giveTrees() { let n = 0; Object.keys(CROPS).forEach(k => { if (CROPS[k].kind === 'tree' && CROPS[k].lv <= st.level && bag.add('seed_' + k, 2)) n++; }); persist(); return n; },
-    reset() { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); },
+    reset() { try { homesteadStorage.removeItem(KEY); } catch (e) {} location.reload(); },
   };
   buildYard();
   beds.forEach(rebuildPlants);

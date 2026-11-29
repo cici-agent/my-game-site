@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园：大致布局（中心广场 + 小路 + 空地块 + 花草树木），还没有房子 =====
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -54,9 +55,9 @@ async function loadPlotAssignments() {
 const assignments = net.ok ? await loadPlotAssignments() : [];
 const mine = assignments?.find(row => row.user_id === net.id && PLOTS[row.plot_index]);
 const usedPlots = new Set((assignments || []).filter(row => PLOTS[row.plot_index]).map(row => row.plot_index));
-let metMayor = !!mine || localStorage.getItem(MET_KEY) === '1';
-let homeIdx = mine?.plot_index ?? parseInt(localStorage.getItem(HOME_KEY), 10);
-if (!PLOTS[homeIdx] && localStorage.getItem('xcn_garden_v1')) {
+let metMayor = !!mine || homesteadStorage.getItem(MET_KEY) === '1';
+let homeIdx = mine?.plot_index ?? parseInt(homesteadStorage.getItem(HOME_KEY), 10);
+if (!PLOTS[homeIdx] && homesteadStorage.getItem('xcn_garden_v1')) {
   homeIdx = DEFAULT_PLOT.id - 1;
   metMayor = true;
 }
@@ -75,11 +76,11 @@ if (!PLOTS[homeIdx] || (!mine && (!activePlots.has(homeIdx) || occupiedByOthers.
     homeIdx = activePlots.values().next().value;
     metMayor = false;
   }
-  if (!metMayor) try { localStorage.setItem('xcn_newbie_pond', '1'); } catch (e) {}
+  if (!metMayor) try { homesteadStorage.setItem('xcn_newbie_pond', '1'); } catch (e) {}
 }
 try {
-  localStorage.setItem(HOME_KEY, homeIdx);
-  localStorage.setItem(MET_KEY, metMayor ? '1' : '0');
+  homesteadStorage.setItem(HOME_KEY, homeIdx);
+  homesteadStorage.setItem(MET_KEY, metMayor ? '1' : '0');
 } catch (e) {}
 const visiblePlots = PLOTS.filter(plot => activePlots.has(plot.id - 1));
 const homePlot = PLOTS[homeIdx];
@@ -260,14 +261,14 @@ visiblePlots.forEach(p => {
 posts.castShadow = panels.castShadow = true;
 // 🧱 自家栅栏能升级（用户说：升级的时候会更高，更难跳过去）：1 级木栅栏 → 2 级高木栅栏 → 3 级铁栅栏（跳不过去）
 const FENCE_LV = { 1: { name: '木栅栏', h: 1.15, jump: .7, price: 0 }, 2: { name: '高木栅栏', h: 1.6, jump: 1.5, price: 150 }, 3: { name: '铁栅栏', h: 2.2, jump: 1.9, price: 400, color: 0x5a6068 } };
-let fenceLv = Math.max(1, Math.min(3, +(localStorage.getItem('xcn_fence_lv') || 1)));
+let fenceLv = Math.max(1, Math.min(3, +(homesteadStorage.getItem('xcn_fence_lv') || 1)));
 for (let i = 0; i < postN; i++) posts.setColorAt(i, new THREE.Color(0xffffff)); for (let i = 0; i < panelN; i++) panels.setColorAt(i, new THREE.Color(0xffffff));
 function applyFence() {
   const F = FENCE_LV[fenceLv], k = F.h / FENCE_H, pos = new THREE.Vector3(), rot = new THREE.Quaternion(), sc = new THREE.Vector3(), col = new THREE.Color(F.color || 0xffffff);
   for (let i = homeInst.p0; i < homeInst.p1; i++) { posts.getMatrixAt(i, m4); m4.decompose(pos, rot, sc); sc.y = k; pos.y = (F.h + .2) / 2; posts.setMatrixAt(i, m4.compose(pos, rot, sc)); posts.setColorAt(i, col); }
   for (let i = homeInst.q0; i < homeInst.q1; i++) { panels.getMatrixAt(i, m4); m4.decompose(pos, rot, sc); sc.y = k; pos.y = F.h / 2 + .08; panels.setMatrixAt(i, m4.compose(pos, rot, sc)); panels.setColorAt(i, fenceLv === 3 ? new THREE.Color(0x7d858f) : col); }
   posts.instanceMatrix.needsUpdate = panels.instanceMatrix.needsUpdate = true; posts.instanceColor.needsUpdate = panels.instanceColor.needsUpdate = true;
-  try { localStorage.setItem('xcn_fence_lv', String(fenceLv)); } catch (e) {}
+  try { homesteadStorage.setItem('xcn_fence_lv', String(fenceLv)); } catch (e) {}
 }
 scene.add(posts); scene.add(panels);
 const homeGate = plotGates[PLOTS.indexOf(homePlot)];
@@ -514,7 +515,7 @@ const grillCook = createCooker('grill', 'xcn_cook_grill', k => giveCooked(k, '�
 const houseCook = createCooker('house', 'xcn_cook_house', k => giveCooked(k, '灶台'));
 // 🐟 鱼塘（鱼、虾、螃蟹）
 const pond = createPond({ scene, plot: homePlot, side: gardenSide, isNight: () => darkness() > .55, notify: m => toast(m) });
-if (localStorage.getItem('xcn_newbie_pond') === '1') { pond.build(); try { localStorage.setItem('xcn_newbie_pond', '0'); } catch (e) {} }   // 新手一开始就有一个最低级的小池塘（用户说：每个一开始的家都有）
+if (homesteadStorage.getItem('xcn_newbie_pond') === '1') { pond.build(); try { homesteadStorage.setItem('xcn_newbie_pond', '0'); } catch (e) {} }   // 新手一开始就有一个最低级的小池塘（用户说：每个一开始的家都有）
 const birds = createBirds({ scene, plot: homePlot, side: gardenSide, garden, isNight: () => darkness() > .55, notify: m => toast(m) });
 const loose = createLoose({ scene, plot: homePlot, gateOpen: () => homeGate.open, isNight: () => darkness() > .55, notify: m => toast(m),
   avoid: (x, z) => inPasture(homePlot, PASTURES, x, z, 1.5) || inGarden(homePlot, gardenSide, x, z, 1) || coop.inside({ x, z }) || pond.nearSign({ x, z }) });
@@ -523,13 +524,13 @@ const KIT_OF = { cow: 'cowshed', sheep: 'sheeppen', pig: 'pigsty', duck: 'duckho
 const PRODUCT = { cow: ['milk', '挤牛奶', '瓶牛奶'], sheep: ['wool', '剪羊毛', '团羊毛'], pig: ['truffle', '捡松露', '个松露'], duck: ['duckegg', '捡鸭蛋', '个鸭蛋'] };
 const MEAT_NAME = { beef: '牛肉', mutton: '羊肉', pork: '猪肉', duckmeat: '鸭肉' };
 // 空地变大了（地图换了）：以前自己放在地上的狗盆、狗屋、拴狗的木桩都收回背包，重新放一次（只做一次）
-try { if (localStorage.getItem('xcn_layout_v') !== '2') {
-  if (dog.kennel) { const lv = dog.takeKennel(); if (!garden.bag.add('kennel', 1)) garden.chest.add('kennel', 1); localStorage.setItem('xcn_kennel_bag_lv', String(lv)); }
+try { if (homesteadStorage.getItem('xcn_layout_v') !== '2') {
+  if (dog.kennel) { const lv = dog.takeKennel(); if (!garden.bag.add('kennel', 1)) garden.chest.add('kennel', 1); homesteadStorage.setItem('xcn_kennel_bag_lv', String(lv)); }
   if (dog.bowl) { const n = dog.takeBowl(); if (!garden.bag.add('bowl', 1)) garden.chest.add('bowl', 1); if (n) garden.chest.add('dogfood', n); }
   if (dog.chained) { dog.untie(); if (!garden.bag.add('leash', 1)) garden.chest.add('leash', 1); }
-  localStorage.setItem('xcn_layout_v', '2'); } } catch (e) {}
+  homesteadStorage.setItem('xcn_layout_v', '2'); } } catch (e) {}
 // 修 bug 补偿：之前有个版本扔飞盘会把飞盘弄丢，有狗却哪里都找不到飞盘的，还一个（只做一次）
-try { if (dog.has && !dog.skills.fetch && !localStorage.getItem('xcn_fris_fix1')) { if (!garden.bag.count('frisbee') && !garden.chest.count('frisbee') && !house.cabinet.count('frisbee')) { if (!garden.bag.add('frisbee', 1)) garden.chest.add('frisbee', 1); } localStorage.setItem('xcn_fris_fix1', '1'); } } catch (e) {}
+try { if (dog.has && !dog.skills.fetch && !homesteadStorage.getItem('xcn_fris_fix1')) { if (!garden.bag.count('frisbee') && !garden.chest.count('frisbee') && !house.cabinet.count('frisbee')) { if (!garden.bag.add('frisbee', 1)) garden.chest.add('frisbee', 1); } homesteadStorage.setItem('xcn_fris_fix1', '1'); } } catch (e) {}
 let sleeping = null, firstPerson = false, inWater = false;
 // 三家店：菜鸟小卖部（小摊）；萌宠小屋、动物小铺是能走进去的大商店（用户说：老板要是人；有些做成大商店）
 const SHOP_DECOR = {
@@ -868,7 +869,7 @@ addPropCollider(...(() => { const [x, z] = (() => { const c = Math.cos(HALL_SPOT
 if (!metMayor) { const g = new THREE.Group(); const a = Math.atan2(-ROAD_SPAWN.x, -ROAD_SPAWN.z), sx = ROAD_SPAWN.x + Math.sin(a + Math.PI / 2) * 3.2, sz = ROAD_SPAWN.z + Math.cos(a + Math.PI / 2) * 3.2; g.position.set(sx, 0, sz); g.rotation.y = a + Math.PI; scene.add(g);
   const p = new THREE.Mesh(new THREE.BoxGeometry(.1, 2, .1), mat(0x9a6a3c)); p.position.y = 1; g.add(p);
   const b = new THREE.Mesh(new THREE.BoxGeometry(1.8, .6, .05), new THREE.MeshStandardMaterial({ map: boardTex('🏛️ 镇政府在广场旁边', 384, 128, '#f2e1bd', '#5a3a1a', 'bold 40px sans-serif') })); b.position.y = 1.8; g.add(b); addPropCollider(sx, sz, .2); }
-let guideHome = localStorage.getItem('xcn_guide_home') === '1';
+let guideHome = homesteadStorage.getItem('xcn_guide_home') === '1';
 if (!metMayor) homeGate.setLock(true);   // 还没找镇长：自己的空地大门先锁着
 function talk(msg, sec = 7) { const el = $('talk'); el.innerHTML = msg; el.classList.add('show'); clearTimeout(talk.t); talk.t = setTimeout(() => el.classList.remove('show'), sec * 1000); }
 $('talk').onclick = () => $('talk').classList.remove('show');
@@ -1057,7 +1058,7 @@ function mayorAction() {
     claimingHome = false;
     if (!ok) { toast('这次没能领到宅地，正在刷新分配。'); setTimeout(() => location.reload(), 2500); return; }
     metMayor = true; guideHome = true; homeGate.setLock(false);
-    try { localStorage.setItem(MET_KEY, '1'); localStorage.setItem('xcn_guide_home', '1'); } catch (e) {}
+    try { homesteadStorage.setItem(MET_KEY, '1'); homesteadStorage.setItem('xcn_guide_home', '1'); } catch (e) {}
     talk(`🏛️ <b>镇长</b>：欢迎来到菜鸟小镇！<br>这块没人住的空地就分给你啦（${dirWord(homeGateW.x, homeGateW.z)}）。<br>里面给你准备了一个小菜园、一个小鸡窝和一间小木屋，大门钥匙在你背包里。<br>跟着上面的箭头走过去吧！`, 12);
     publishMe();
   });
@@ -1072,7 +1073,7 @@ function updateGuide(dt) {
   if (!metMayor) { tx = MAYOR.x; tz = MAYOR.z; text = '去镇政府找镇长，领一块空地'; }
   else if (guideHome) {
     const [lx, lz] = worldToPlot(homePlot, player.pos.x, player.pos.z), hs = homePlot.size / 2;
-    if (Math.abs(lx) < hs && Math.abs(lz) < hs) { guideHome = false; try { localStorage.setItem('xcn_guide_home', '0'); } catch (e) {} toast('🏡 到家啦！这块空地就是你的了'); el.classList.remove('show'); return; }
+    if (Math.abs(lx) < hs && Math.abs(lz) < hs) { guideHome = false; try { homesteadStorage.setItem('xcn_guide_home', '0'); } catch (e) {} toast('🏡 到家啦！这块空地就是你的了'); el.classList.remove('show'); return; }
     tx = homeGateW.x; tz = homeGateW.z; text = '去你的空地';
   } else { el.classList.remove('show'); return; }
   const d = Math.hypot(tx - player.pos.x, tz - player.pos.z), ang = (cam.yaw - Math.atan2(tx - player.pos.x, tz - player.pos.z)) * 180 / Math.PI;
@@ -1083,13 +1084,13 @@ function updateGuide(dt) {
 // 跳过矮栅栏、或者跑着使劲撞开栅栏（很费体力，2 分钟后自己修好），进别人家菜园挖菜；
 // 他家有狗：你挖第一棵菜时，狗在 4 个菜园远以内就会冲过来咬你，把你撞开；咬 3 次你就被赶回自己家。
 // 偷菜时被在线的主人看到：1 小时内不能再偷他家的菜。也可以帮别人抓虫、浇水。
-const neighbors = createNeighbors({ scene, plots: PLOTS.map((plot, index) => activePlots.has(index) ? plot : null), myIdx: homeIdx, onPath, onPlot, daylight: () => growLight(), darkness: () => darkness(), isNight: () => darkness() > .55, buildAvatar, onBite: (g, h) => {
+const neighbors = createNeighbors({ scene, plots: PLOTS.map((plot, index) => activePlots.has(index) ? plot : null), myIdx: homeIdx, myId: net.id, onPath, onPlot, daylight: () => growLight(), darkness: () => darkness(), isNight: () => darkness() > .55, buildAvatar, onBite: (g, h) => {
   const dx = player.pos.x - g.pos.x, dz = player.pos.z - g.pos.z, d = Math.hypot(dx, dz) || 1;
   player.pos.x += dx / d * 3; player.pos.z += dz / d * 3; player.vy = 5; player.ground = false; stamina.use('work', 15);
   if (g.bites >= 3) { g.mode = 'back'; g.bites = 0; player.pos.set(LAY.spawn.x, 0, LAY.spawn.z); player.face = LAY.spawn.yaw; toast(`🐶 被${h.name}家的${g.name}咬了好几口，逃回自己家了！`); }
   else toast(`🐶 ${h.name}家的${g.name}咬了你一口！（${g.bites} / 3）`);
 } });
-const banUntil = uid => +(localStorage.getItem('xcn_ban_' + uid) || 0);
+const banUntil = uid => +(homesteadStorage.getItem('xcn_ban_' + uid) || 0);
 const stolenHere = new Set();   // 这次去过谁家挖了菜（挖第一棵时狗冲过来）
 function stealPrompt(it) {
   const n = neighbors.nearBed(player.pos); if (!n) return null;
@@ -1114,7 +1115,7 @@ function stealAction() {
     if (!stolenHere.has(h.uid)) { stolenHere.add(h.uid); const g = h.guard; if (g && Math.hypot(player.pos.x - g.home.x, player.pos.z - g.home.z) < DOG_RANGE) { g.mode = 'chase'; g.bites = 0; setTimeout(() => toast(`🐶 ${h.name}家的${g.name}冲过来了！快跑！`), 900); } }
     const owner = neighbors.online(h.uid);
     if (owner && Math.hypot(owner.x - player.pos.x, owner.z - player.pos.z) < 30) {
-      try { localStorage.setItem('xcn_ban_' + h.uid, Date.now() + 3600e3); } catch (e) {}
+      try { homesteadStorage.setItem('xcn_ban_' + h.uid, Date.now() + 3600e3); } catch (e) {}
       net.send(h.uid, 'caught'); setTimeout(() => toast(`😳 被${h.name}看到了！1 小时内不能再偷他家的菜`), 1600);
     }
     return true;
@@ -1409,7 +1410,7 @@ function pondAction() {
   pond.upgrade(); renderMoney(); toast(`🏞️ 升级成${nx.name}了！能养 ${nx.cap} 只`); return true;
 }
 // ---------- 🐶 和狗互动：摸摸、喂、扔飞盘、放狗盆、加狗粮 ----------
-let kennelLvInBag = +(localStorage.getItem('xcn_kennel_bag_lv') || 0);   // 收进背包的狗屋记住等级
+let kennelLvInBag = +(homesteadStorage.getItem('xcn_kennel_bag_lv') || 0);   // 收进背包的狗屋记住等级
 let demolishT = 0;
 // 狗屋的地方（用户说：每个动物的房子都有自己特定的场地，要走到那里才能放）：空地前面靠菜园那边
 const KENNEL_SITE = (() => { const [x, z] = plotToWorld(homePlot, gardenSide * 14, 12), [cx, cz] = plotToWorld(homePlot, 0, -3); return { x, z, face: Math.atan2(cx - x, cz - z) }; })();
@@ -1471,7 +1472,7 @@ function dogAction() {
     garden.saveVisit(); renderBag(); stamina.use('work', .5); return true;
   }
   if (it === 'bowl') { const [x, z] = frontOf(); const had = !!dog.bowl; if (!had) garden.bag.take('bowl'); dog.placeBowl(x, z); toast(had ? '🥣 狗盆挪到这里了' : '🥣 狗盆放好了：选中狗粮按 E 往里加'); return true; }   // 已经放了一个：直接挪过来
-  if (it === 'kennel') { if (dog.kennel) { toast('🛖 你已经放了一个狗屋（放好就不能再挪了）'); return true; } if (!nearKennelSite(player.pos)) { toast('🛖 狗屋只能放在“狗屋的地方”：空地前面靠菜园那边的小木牌'); return true; } garden.bag.take('kennel'); dog.placeKennel(KENNEL_SITE.x, KENNEL_SITE.z, KENNEL_SITE.face, kennelLvInBag || 1); kennelLvInBag = 0; try { localStorage.setItem('xcn_kennel_bag_lv', '0'); } catch (e) {} toast('🛖 狗屋放好了（不能再挪了）：晚上狗会回来睡觉'); return true; }
+  if (it === 'kennel') { if (dog.kennel) { toast('🛖 你已经放了一个狗屋（放好就不能再挪了）'); return true; } if (!nearKennelSite(player.pos)) { toast('🛖 狗屋只能放在“狗屋的地方”：空地前面靠菜园那边的小木牌'); return true; } garden.bag.take('kennel'); dog.placeKennel(KENNEL_SITE.x, KENNEL_SITE.z, KENNEL_SITE.face, kennelLvInBag || 1); kennelLvInBag = 0; try { homesteadStorage.setItem('xcn_kennel_bag_lv', '0'); } catch (e) {} toast('🛖 狗屋放好了（不能再挪了）：晚上狗会回来睡觉'); return true; }
   if (it === 'glove' && dog.nearKennel(player.pos)) {   // 拆狗屋：要按两次 E 确认，拆掉不会回到背包（用户说的）
     if (demolishT < performance.now()) { demolishT = performance.now() + 3000; toast('⚠️ 拆掉就没有了：3 秒内再按一次 E 确定'); return true; }
     demolishT = 0; dog.takeKennel(); toast('🔨 狗屋拆掉了'); return true; }
@@ -1991,78 +1992,81 @@ addEventListener('pointerup', e => {
 });
 renderBag();
 garden.on(ev => { if (ev === 'allEaten') toast('😱 有一块田的菜被虫子吃光了！'); });
-// 管理员测试面板：切换菜园等级、加快生长、送种子、重置
-function renderDbg() {
-  $('dbgLv').innerHTML = Object.keys(LEVELS).map(l => `<button class="${+l === garden.level ? 'on' : ''}" data-l="${l}">${l} 级 · ${LEVELS[l]} 块</button>`).join('');
-  $('dbgSp').innerHTML = [1, 10, 60, 600].map(v => `<button class="${v === garden.speed ? 'on' : ''}" data-v="${v}">${v}×</button>`).join('');
-  $('dbgLv').querySelectorAll('button').forEach(b => b.onclick = () => { garden.debug.setLevel(+b.dataset.l); renderDbg(); toast(`菜园变成 ${b.dataset.l} 级：${LEVELS[b.dataset.l]} 块田`); });
-  $('dbgSp').querySelectorAll('button').forEach(b => b.onclick = () => { garden.debug.setSpeed(+b.dataset.v); renderDbg(); toast(`生长速度 ${b.dataset.v} 倍`); });
-}
-renderDbg();
-$('dbgSeeds').onclick = () => { const n = garden.debug.giveSeeds(); renderBag(); toast(n ? `🎁 送了 ${n} 种种子，每种 5 颗` : '🎒 背包满了，先把东西放进箱子'); };
-$('dbgMoney').onclick = () => { garden.wallet.add(100); renderMoney(); toast('🥕 送了 100 菜币'); };
-$('dbgCandle').onclick = () => { const ok = house.debug.giveCandles(garden.bag); renderBag(); toast(ok ? '🕯️ 送了 3 根蜡烛' : '🎒 背包满了'); };
-$('dbgTrees').onclick = () => { if (garden.level < 2) return toast('🔒 菜园 2 级以上才能种果树'); const n = garden.debug.giveTrees(); renderBag(); toast(n ? `🌳 送了 ${n} 种树苗，每种 2 棵` : '🎒 背包满了，先把东西放进箱子'); };
-$('dbgReset').onclick = () => { if (confirm('把菜园和背包都清空，重新开始？')) garden.debug.reset(); };
-$('dbgToggle').onclick = () => $('dbg').classList.toggle('open');
-// 在面板里滑动 / 滚轮时，不要让镜头跟着转、跟着缩放
-['wheel', 'touchstart', 'touchmove', 'pointerdown', 'mousedown'].forEach(ev => $('dbg').addEventListener(ev, e => e.stopPropagation(), { passive: true }));
-function renderDbgHouse() {
-  $('dbgHouse').innerHTML = [1, 2, 3, 4, 5].map(l => `<button class="${l === house.level ? 'on' : ''}" data-l="${l}">${l} 级 · ${HOUSE_NAMES[l]}</button>`).join('');
-  $('dbgHouse').querySelectorAll('button').forEach(b => b.onclick = () => {
-    if (sleeping) wakeUp();
-    const l = +b.dataset.l, up = l > house.level; house.debug.setLevel(l); renderDbgHouse();
-    // 人在房子里面的话，挪到门口，免得卡在墙里
-    if (house.inside(player.pos) || Math.hypot(player.pos.x - house.doorWorld()[0], player.pos.z - house.doorWorld()[1]) < 16) { [player.pos.x, player.pos.z] = house.doorWorld(); player.pos.y = 0; }
-    toast(`🏠 房子${up ? '升级' : '变'}成 ${l} 级：${HOUSE_NAMES[l]}`);
-  });
-}
-renderDbgHouse();
-$('dbgOil').onclick = () => { const ok = garden.bag.add('oil', 3); renderBag(); toast(ok ? '🛢️ 送了 3 瓶灯油' : '🎒 背包满了'); };
-$('dbgStaFull').onclick = () => { stamina.set(STA_MAX); toast('💪 体力满了'); };
-$('dbgDog').onclick = () => { if (dog.has) return toast(`🐶 已经有${dog.name}了`); dog.adopt(); askDogName(true); };
-$('dbgDogStuff').onclick = () => { const ok = garden.bag.add('bowl', 1) && garden.bag.add('dogfood', 10) && garden.bag.add('frisbee', 1) && garden.bag.add('leash', 1); renderBag(); toast(ok ? '🎁 送了狗盆、10 份狗粮、飞盘、狗链' : '🎒 背包满了，先把东西放进箱子'); };
-$('dbgKennel').onclick = () => { if (!dog.has) dog.adopt(); if (dog.kennel) dog.setKennelLevel(dog.kennel.lv % 3 + 1); else dog.placeKennel(KENNEL_SITE.x, KENNEL_SITE.z, KENNEL_SITE.face, 1); toast(`🛖 狗屋：${dog.kennel.lv} 级 ${dog.KENNEL[dog.kennel.lv].name}（再点一下换下一级）`); };
-$('dbgCoopLv').onclick = () => { const l = coop.lv % 3 + 1; coop.debug.setLevel(l); toast(`🐔 鸡舍：${l} 级 ${COOP[l].name}（再点换下一级）`); };
-$('dbgChick').onclick = () => { toast(coop.addHen(true) ? '🐔 送了一只母鸡' : '🐔 鸡舍住满了'); };
-$('dbgEggs').onclick = () => { coop.debug.layNow(); toast('🥚 所有母鸡马上下蛋'); };
-$('dbgFeed').onclick = () => { const ok = garden.bag.add('chickfeed', 10); renderBag(); toast(ok ? '🌾 送了 10 份鸡饲料' : '🎒 背包满了'); };
-$('dbgCowLv').onclick = () => { const l = cows.built ? cows.lv % 3 + 1 : 1; cows.debug.setLevel(l); toast(`🐄 ${cows.homeName}（再点换下一级）`); };
-$('dbgCow').onclick = () => { if (!cows.built) cows.debug.setLevel(1); toast(cows.addAnimal(true) ? '🐄 送了一头奶牛' : '🐄 牛棚住满了'); };
-$('dbgSheepLv').onclick = () => { const l = sheep.built ? sheep.lv % 3 + 1 : 1; sheep.debug.setLevel(l); toast(`🐑 ${sheep.homeName}（再点换下一级）`); };
-$('dbgSheep').onclick = () => { if (!sheep.built) sheep.debug.setLevel(1); toast(sheep.addAnimal(true) ? '🐑 送了一只绵羊' : '🐑 羊圈住满了'); };
-$('dbgPigLv').onclick = () => { const l = pigs.built ? pigs.lv % 3 + 1 : 1; pigs.debug.setLevel(l); toast(`🐷 ${pigs.homeName}（再点换下一级）`); };
-$('dbgPig').onclick = () => { if (!pigs.built) pigs.debug.setLevel(1); toast(pigs.addAnimal(true) ? '🐷 送了一头猪' : '🐷 猪圈住满了'); };
-$('dbgDuckLv').onclick = () => { const l = ducks.built ? ducks.lv % 3 + 1 : 1; ducks.debug.setLevel(l); toast(`🦆 ${ducks.homeName}（再点换下一级）`); };
-$('dbgDuck').onclick = () => { if (!ducks.built) ducks.debug.setLevel(1); toast(ducks.addAnimal(true) ? '🦆 送了一只鸭子' : '🦆 鸭棚住满了'); };
-$('dbgFence').onclick = () => { fenceLv = fenceLv % 3 + 1; applyFence(); applyFenceGates(); toast(`🧱 栅栏：${fenceLv} 级 ${FENCE_LV[fenceLv].name}（再点换下一级）`); };
-$('dbgPondLv').onclick = () => { const l = pond.built ? pond.lv % 3 + 1 : 1; pond.debug.setLevel(l); toast(`🏞️ ${pond.name}（再点换下一级）`); };
-$('dbgPondFill').onclick = () => { if (!pond.built) pond.debug.setLevel(1); ['fish', 'shrimp', 'crab', 'fish'].forEach(k => pond.add(k, true)); garden.bag.add('net', 1); garden.bag.add('rod', 1); garden.bag.add('fishfood', 5); renderBag(); toast(`🐟 放了鱼虾蟹（${pond.count} / ${pond.cap}），送了渔网和鱼食`); };
-$('dbgRanchReady').onclick = () => { RANCHES.forEach(r => r.debug.readyNow()); toast('🥛🧶 马上能挤奶、剪毛'); };
-$('dbgBirdStuff').onclick = () => { const b = garden.bag; b.add('birdseed', 10); b.add('cage', 2); if (!birds.built && !b.count('birdhouse')) b.add('birdhouse', 1); if (!b.count('bugnet')) b.add('bugnet', 1); renderBag(); toast('🎁 送了鸟食、鸟笼、鸟屋、蝴蝶网'); };
-$('dbgBirdLove').onclick = () => { birds.debug.love(); toast('❤️ 所有小鸟好感满了（会帮你吃菜园的虫子）'); };
-$('dbgBirdEgg').onclick = () => { toast(birds.debug.egg() ? '🪺 鸟屋里下了一个蛋' : '要先立鸟屋'); };
-$('dbgBirdHatch').onclick = () => { birds.debug.hatch(); toast('🐣 鸟屋里的蛋马上孵（60% 能孵出来）'); };
-$('dbgBird').onclick = () => { birds.debug.bird(); toast(`🐦 飞来一只小鸟（现在 ${birds.count} 只）`); };
-$('dbgBfly').onclick = () => { bfly.debug.add(3); toast(`🦋 多了 3 只蝴蝶（现在 ${bfly.count} 只）`); };
-$('dbgLoose').onclick = () => { if (!garden.bag.count('rope') && !loose.led) garden.bag.add('rope', 1); const [x, z] = frontOf(3); loose.add(['cow', 'sheep', 'pig', 'duck', 'chicken'][Math.floor(Math.random() * 5)], { born: Date.now() - 864e5, full: 80, ready: false, next: Date.now() + 6e5 }, x, z); renderBag(); toast('🪢 送了牵绳，前面跑出来一只动物'); };
-$('dbgNewbie').onclick = async () => { await net.release(); try { localStorage.setItem(HOME_KEY, vacantPlots[Math.floor(Math.random() * vacantPlots.length)] ?? homeIdx); localStorage.setItem(MET_KEY, '0'); } catch (e) {} location.reload(); };
-$('dbgRanchStuff').onclick = () => { const ok = garden.bag.add('hay', 10) && (garden.bag.count('shears') || garden.bag.add('shears', 1)) && (garden.bag.count('knife') || garden.bag.add('knife', 1)); renderBag(); toast(ok ? '🎁 送了草料、剪刀、菜刀' : '🎒 背包满了'); };
-$('dbgDogHungry').onclick = () => { dog.debug.setFull(10); toast('🐶 狗饿了'); };
-$('dbgDogLoyal').onclick = () => { dog.debug.setLoyal(100); toast('🐶 忠诚度满了：会帮你看菜园'); };
-$('dbgDogSwimReset').onclick = () => {
-  if (ME?.profile?.role !== 'admin') return;
-  if (!dog.has) return toast('🐶 你还没有小狗。');
-  if (dog.waterMode === 'swim' || dog.waterMode === 'struggle') return toast('🐾 等小狗上岸后再重置。');
-  if (dog.swimPack && !confirm('清除游泳进度并取消本期课程？剩余课程不退款。')) return;
-  if (dog.resetSwimming()) {
-    if (shopOpen && curShop === 'pet') renderShop();
-    renderDogHud(true);
-    toast('🏊 已重置，小狗可以重新报名学游泳。');
+if (ME?.profile?.role === 'admin') {
+  $('dbg').hidden = false;
+  // 管理员测试面板：切换菜园等级、加快生长、送种子、重置
+  function renderDbg() {
+    $('dbgLv').innerHTML = Object.keys(LEVELS).map(l => `<button class="${+l === garden.level ? 'on' : ''}" data-l="${l}">${l} 级 · ${LEVELS[l]} 块</button>`).join('');
+    $('dbgSp').innerHTML = [1, 10, 60, 600].map(v => `<button class="${v === garden.speed ? 'on' : ''}" data-v="${v}">${v}×</button>`).join('');
+    $('dbgLv').querySelectorAll('button').forEach(b => b.onclick = () => { garden.debug.setLevel(+b.dataset.l); renderDbg(); toast(`菜园变成 ${b.dataset.l} 级：${LEVELS[b.dataset.l]} 块田`); });
+    $('dbgSp').querySelectorAll('button').forEach(b => b.onclick = () => { garden.debug.setSpeed(+b.dataset.v); renderDbg(); toast(`生长速度 ${b.dataset.v} 倍`); });
   }
-};
-$('dbgDogReset').onclick = () => { if (confirm('把狗和狗盆都清掉？')) { dog.debug.reset(); toast('🐶 清掉了'); } };
-$('dbgStaLow').onclick = () => { stamina.set(0); toast('😩 体力用光了：走路会很慢'); };
+  renderDbg();
+  $('dbgSeeds').onclick = () => { const n = garden.debug.giveSeeds(); renderBag(); toast(n ? `🎁 送了 ${n} 种种子，每种 5 颗` : '🎒 背包满了，先把东西放进箱子'); };
+  $('dbgMoney').onclick = () => { garden.wallet.add(100); renderMoney(); toast('🥕 送了 100 菜币'); };
+  $('dbgCandle').onclick = () => { const ok = house.debug.giveCandles(garden.bag); renderBag(); toast(ok ? '🕯️ 送了 3 根蜡烛' : '🎒 背包满了'); };
+  $('dbgTrees').onclick = () => { if (garden.level < 2) return toast('🔒 菜园 2 级以上才能种果树'); const n = garden.debug.giveTrees(); renderBag(); toast(n ? `🌳 送了 ${n} 种树苗，每种 2 棵` : '🎒 背包满了，先把东西放进箱子'); };
+  $('dbgReset').onclick = () => { if (confirm('把菜园和背包都清空，重新开始？')) garden.debug.reset(); };
+  $('dbgToggle').onclick = () => $('dbg').classList.toggle('open');
+  // 在面板里滑动 / 滚轮时，不要让镜头跟着转、跟着缩放
+  ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'mousedown'].forEach(ev => $('dbg').addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+  function renderDbgHouse() {
+    $('dbgHouse').innerHTML = [1, 2, 3, 4, 5].map(l => `<button class="${l === house.level ? 'on' : ''}" data-l="${l}">${l} 级 · ${HOUSE_NAMES[l]}</button>`).join('');
+    $('dbgHouse').querySelectorAll('button').forEach(b => b.onclick = () => {
+      if (sleeping) wakeUp();
+      const l = +b.dataset.l, up = l > house.level; house.debug.setLevel(l); renderDbgHouse();
+      // 人在房子里面的话，挪到门口，免得卡在墙里
+      if (house.inside(player.pos) || Math.hypot(player.pos.x - house.doorWorld()[0], player.pos.z - house.doorWorld()[1]) < 16) { [player.pos.x, player.pos.z] = house.doorWorld(); player.pos.y = 0; }
+      toast(`🏠 房子${up ? '升级' : '变'}成 ${l} 级：${HOUSE_NAMES[l]}`);
+    });
+  }
+  renderDbgHouse();
+  $('dbgOil').onclick = () => { const ok = garden.bag.add('oil', 3); renderBag(); toast(ok ? '🛢️ 送了 3 瓶灯油' : '🎒 背包满了'); };
+  $('dbgStaFull').onclick = () => { stamina.set(STA_MAX); toast('💪 体力满了'); };
+  $('dbgDog').onclick = () => { if (dog.has) return toast(`🐶 已经有${dog.name}了`); dog.adopt(); askDogName(true); };
+  $('dbgDogStuff').onclick = () => { const ok = garden.bag.add('bowl', 1) && garden.bag.add('dogfood', 10) && garden.bag.add('frisbee', 1) && garden.bag.add('leash', 1); renderBag(); toast(ok ? '🎁 送了狗盆、10 份狗粮、飞盘、狗链' : '🎒 背包满了，先把东西放进箱子'); };
+  $('dbgKennel').onclick = () => { if (!dog.has) dog.adopt(); if (dog.kennel) dog.setKennelLevel(dog.kennel.lv % 3 + 1); else dog.placeKennel(KENNEL_SITE.x, KENNEL_SITE.z, KENNEL_SITE.face, 1); toast(`🛖 狗屋：${dog.kennel.lv} 级 ${dog.KENNEL[dog.kennel.lv].name}（再点一下换下一级）`); };
+  $('dbgCoopLv').onclick = () => { const l = coop.lv % 3 + 1; coop.debug.setLevel(l); toast(`🐔 鸡舍：${l} 级 ${COOP[l].name}（再点换下一级）`); };
+  $('dbgChick').onclick = () => { toast(coop.addHen(true) ? '🐔 送了一只母鸡' : '🐔 鸡舍住满了'); };
+  $('dbgEggs').onclick = () => { coop.debug.layNow(); toast('🥚 所有母鸡马上下蛋'); };
+  $('dbgFeed').onclick = () => { const ok = garden.bag.add('chickfeed', 10); renderBag(); toast(ok ? '🌾 送了 10 份鸡饲料' : '🎒 背包满了'); };
+  $('dbgCowLv').onclick = () => { const l = cows.built ? cows.lv % 3 + 1 : 1; cows.debug.setLevel(l); toast(`🐄 ${cows.homeName}（再点换下一级）`); };
+  $('dbgCow').onclick = () => { if (!cows.built) cows.debug.setLevel(1); toast(cows.addAnimal(true) ? '🐄 送了一头奶牛' : '🐄 牛棚住满了'); };
+  $('dbgSheepLv').onclick = () => { const l = sheep.built ? sheep.lv % 3 + 1 : 1; sheep.debug.setLevel(l); toast(`🐑 ${sheep.homeName}（再点换下一级）`); };
+  $('dbgSheep').onclick = () => { if (!sheep.built) sheep.debug.setLevel(1); toast(sheep.addAnimal(true) ? '🐑 送了一只绵羊' : '🐑 羊圈住满了'); };
+  $('dbgPigLv').onclick = () => { const l = pigs.built ? pigs.lv % 3 + 1 : 1; pigs.debug.setLevel(l); toast(`🐷 ${pigs.homeName}（再点换下一级）`); };
+  $('dbgPig').onclick = () => { if (!pigs.built) pigs.debug.setLevel(1); toast(pigs.addAnimal(true) ? '🐷 送了一头猪' : '🐷 猪圈住满了'); };
+  $('dbgDuckLv').onclick = () => { const l = ducks.built ? ducks.lv % 3 + 1 : 1; ducks.debug.setLevel(l); toast(`🦆 ${ducks.homeName}（再点换下一级）`); };
+  $('dbgDuck').onclick = () => { if (!ducks.built) ducks.debug.setLevel(1); toast(ducks.addAnimal(true) ? '🦆 送了一只鸭子' : '🦆 鸭棚住满了'); };
+  $('dbgFence').onclick = () => { fenceLv = fenceLv % 3 + 1; applyFence(); applyFenceGates(); toast(`🧱 栅栏：${fenceLv} 级 ${FENCE_LV[fenceLv].name}（再点换下一级）`); };
+  $('dbgPondLv').onclick = () => { const l = pond.built ? pond.lv % 3 + 1 : 1; pond.debug.setLevel(l); toast(`🏞️ ${pond.name}（再点换下一级）`); };
+  $('dbgPondFill').onclick = () => { if (!pond.built) pond.debug.setLevel(1); ['fish', 'shrimp', 'crab', 'fish'].forEach(k => pond.add(k, true)); garden.bag.add('net', 1); garden.bag.add('rod', 1); garden.bag.add('fishfood', 5); renderBag(); toast(`🐟 放了鱼虾蟹（${pond.count} / ${pond.cap}），送了渔网和鱼食`); };
+  $('dbgRanchReady').onclick = () => { RANCHES.forEach(r => r.debug.readyNow()); toast('🥛🧶 马上能挤奶、剪毛'); };
+  $('dbgBirdStuff').onclick = () => { const b = garden.bag; b.add('birdseed', 10); b.add('cage', 2); if (!birds.built && !b.count('birdhouse')) b.add('birdhouse', 1); if (!b.count('bugnet')) b.add('bugnet', 1); renderBag(); toast('🎁 送了鸟食、鸟笼、鸟屋、蝴蝶网'); };
+  $('dbgBirdLove').onclick = () => { birds.debug.love(); toast('❤️ 所有小鸟好感满了（会帮你吃菜园的虫子）'); };
+  $('dbgBirdEgg').onclick = () => { toast(birds.debug.egg() ? '🪺 鸟屋里下了一个蛋' : '要先立鸟屋'); };
+  $('dbgBirdHatch').onclick = () => { birds.debug.hatch(); toast('🐣 鸟屋里的蛋马上孵（60% 能孵出来）'); };
+  $('dbgBird').onclick = () => { birds.debug.bird(); toast(`🐦 飞来一只小鸟（现在 ${birds.count} 只）`); };
+  $('dbgBfly').onclick = () => { bfly.debug.add(3); toast(`🦋 多了 3 只蝴蝶（现在 ${bfly.count} 只）`); };
+  $('dbgLoose').onclick = () => { if (!garden.bag.count('rope') && !loose.led) garden.bag.add('rope', 1); const [x, z] = frontOf(3); loose.add(['cow', 'sheep', 'pig', 'duck', 'chicken'][Math.floor(Math.random() * 5)], { born: Date.now() - 864e5, full: 80, ready: false, next: Date.now() + 6e5 }, x, z); renderBag(); toast('🪢 送了牵绳，前面跑出来一只动物'); };
+  $('dbgNewbie').onclick = async () => { await net.release(); try { homesteadStorage.setItem(HOME_KEY, vacantPlots[Math.floor(Math.random() * vacantPlots.length)] ?? homeIdx); homesteadStorage.setItem(MET_KEY, '0'); } catch (e) {} location.reload(); };
+  $('dbgRanchStuff').onclick = () => { const ok = garden.bag.add('hay', 10) && (garden.bag.count('shears') || garden.bag.add('shears', 1)) && (garden.bag.count('knife') || garden.bag.add('knife', 1)); renderBag(); toast(ok ? '🎁 送了草料、剪刀、菜刀' : '🎒 背包满了'); };
+  $('dbgDogHungry').onclick = () => { dog.debug.setFull(10); toast('🐶 狗饿了'); };
+  $('dbgDogLoyal').onclick = () => { dog.debug.setLoyal(100); toast('🐶 忠诚度满了：会帮你看菜园'); };
+  $('dbgDogSwimReset').onclick = () => {
+    if (ME?.profile?.role !== 'admin') return;
+    if (!dog.has) return toast('🐶 你还没有小狗。');
+    if (dog.waterMode === 'swim' || dog.waterMode === 'struggle') return toast('🐾 等小狗上岸后再重置。');
+    if (dog.swimPack && !confirm('清除游泳进度并取消本期课程？剩余课程不退款。')) return;
+    if (dog.resetSwimming()) {
+      if (shopOpen && curShop === 'pet') renderShop();
+      renderDogHud(true);
+      toast('🏊 已重置，小狗可以重新报名学游泳。');
+    }
+  };
+  $('dbgDogReset').onclick = () => { if (confirm('把狗和狗盆都清掉？')) { dog.debug.reset(); toast('🐶 清掉了'); } };
+  $('dbgStaLow').onclick = () => { stamina.set(0); toast('😩 体力用光了：走路会很慢'); };
+}
 setInterval(() => { renderBag(); renderMoney(); }, 1500);
 // 自动测试用（只有网址带 ?test 才有）
 if (new URLSearchParams(location.search).has('test')) window.__home = { ramCheck, neighbors, net, readInbox, hall, mayor, MAYOR, get metMayor() { return metMayor; }, homeIdx, loose, birds, bfly, get gateFirst() { return gateFirst; }, pondObj: pond, get fishing() { return fishing; }, get inWater() { return inWater; }, grill, grillCook, houseCook, get fenceLv() { return fenceLv; }, pond, pigs, ducks, KENNEL_SITE, pastureHit: (x, z, m = 0) => inPasture(homePlot, PASTURES, x, z, m), cows, sheep, shops, coop, dog, homeGate, get nearGate() { return nearGate; }, player, garden, house, shop, homePlot, stamina, cam, toggleView, goSleep, wakeUp, eatSelected, get sleeping() { return sleeping; }, openShop, act: () => doAction(), select: i => select(i), openChest, closeChest };
@@ -2082,7 +2086,7 @@ debugWeather.onchange = () => {
 // 左上角的时钟：几点、白天还是晚上
 function renderClock() { if ($('mayorVisit').open && !sendingGift && giftMenuDay !== villageDay()) refreshVisit(); const h = gameHour(), p = phaseOf(h); $('clock').innerHTML = `${p.icon} ${p.name} <b>${clockText(h)}</b><small>${weather.current.icon} ${weather.current.name}</small>${p.name === '晚上' ? '<small>菜长得慢</small>' : ''}`; }
 renderClock(); setInterval(renderClock, 1000);
-document.querySelectorAll('#dbgTime button').forEach(b => b.onclick = () => { if (b.dataset.h === 'real') resetTime(); else jumpTo(+b.dataset.h); renderClock(); toast(b.dataset.h === 'real' ? '回到真实时间' : `跳到 ${b.textContent}`); });
+if (ME?.profile?.role === 'admin') document.querySelectorAll('#dbgTime button').forEach(b => b.onclick = () => { if (b.dataset.h === 'real') resetTime(); else jumpTo(+b.dataset.h); renderClock(); toast(b.dataset.h === 'real' ? '回到真实时间' : `跳到 ${b.textContent}`); });
 
 const WALK = 7.5, RUN = 12, TIRED = 2.2, GRAV = 26, JUMP = 9.5, EDGE = WR - 6;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();

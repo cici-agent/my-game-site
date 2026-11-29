@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 体力 =====
 // 用户定的：体力用完了走路会非常慢；睡觉、吃东西能回体力；高温天体力掉得很快（天气做好后接上 drainMul）
 // 床越高级，睡觉回的体力越多；睡觉时时间照常走，不能一下跳过晚上
@@ -13,7 +14,7 @@ export const FOOD = { steak: 32, lambskewer: 28, roastpork: 30, roastchicken: 24
 export function createStamina({ save = true } = {}) {
   const KEY = 'xcn_stamina_v1';
   let st = null;
-  try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   if (!st) st = { v: MAX };
   let saveT = 0, sleepRate = 0;
   const S = {
@@ -34,6 +35,6 @@ export function createStamina({ save = true } = {}) {
       saveT += dt; if (saveT > 3) { saveT = 0; persist(); }
     },
   };
-  function persist() { if (!save) return; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+  function persist() { if (!save) return; try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
   return S;
 }

@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 跑出来的动物、牵绳（用户说的） =====
 // 养动物的地方门开着：动物有可能从里面跑出来，在空地里乱跑；空地的大门也开着，就可能跑到外面去。
 // 用牵绳把它们牵住，带回自己的窝（走进窝的围栏里就自动回去了）。也能用牵绳把窝里的动物牵出来遛。
@@ -15,8 +16,8 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 export function createLoose({ scene, plot, gateOpen = () => false, avoid = () => false, isNight = () => false, notify = () => {} }) {
   const KEY = 'xcn_loose_v1', h = plot.size / 2;
-  let st = []; try { st = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st.map(a => ({ kind: a.kind, rec: a.rec, x: a.x, z: a.z, out: a.out })))); } catch (e) {} };
+  let st = []; try { st = JSON.parse(homesteadStorage.getItem(KEY) || '[]'); } catch (e) {}
+  const save = () => { try { homesteadStorage.setItem(KEY, JSON.stringify(st.map(a => ({ kind: a.kind, rec: a.rec, x: a.x, z: a.z, out: a.out })))); } catch (e) {} };
   const W = (lx, lz) => plotToWorld(plot, lx, lz), L = (x, z) => worldToPlot(plot, x, z);
   const isBaby = a => Date.now() - a.rec.born < GROW[a.kind];
   function model(a) {

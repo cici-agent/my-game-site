@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 鱼塘（鱼、虾、螃蟹） =====
 // 用户说：池塘里的动物也要做；动物的家都有自己的场地，买了放进背包、走到场地上才能盖
 // 样子按设计画布《菜鸟家园 · 动物和它们的家》：1 级小水塘 → 2 级鱼塘（有石头，螃蟹才能住）→ 3 级荷花鱼塘（荷花、小木桥、亭子，偶尔有金色的鱼）
@@ -73,9 +74,9 @@ function buildPondModel(lv) {
 
 export function createPond({ scene, plot, side, isNight = () => false, notify = () => {}, display = false }) {
   const KEY = 'xcn_pond_v1';
-  let st = null; if (!display) try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  let st = null; if (!display) try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= display ? { built: true, lv: 1, food: 3, list: [], t: Date.now() } : { built: false, lv: 1, food: 0, list: [], t: Date.now() };   // 摆样子的：最低级的小水塘
-  const save = () => { st.t = Date.now(); if (display) return; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const save = () => { st.t = Date.now(); if (display) return; try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
   const spot = pondSpot(plot, side);
   const holder = new THREE.Group(); holder.position.set(plot.x, 0, plot.z); holder.rotation.y = plot.rot; scene.add(holder);
   const base = new THREE.Group(); base.position.set(spot.x, 0, spot.z); holder.add(base);

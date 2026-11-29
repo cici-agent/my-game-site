@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 牛和羊（还有它们的家） =====
 // 用户说：把牛、羊这些动物和它们住的地方做上；动物都可以杀（杀了得到肉）
 // 样子按设计画布《菜鸟家园 · 动物和它们的家》：牛棚 1 级小牛棚 → 2 级红色牛棚 → 3 级大牧场牛棚；羊圈 1 级小羊圈 → 2 级羊圈 → 3 级山坡牧场
@@ -219,9 +220,9 @@ function buildHome(kind, lv) {
 // ---------- 一个牧场（牛的或者羊的） ----------
 export function createRanch({ scene, plot, spot, kind, isNight = () => false, notify = () => {}, onEscape = () => {} }) {
   const K = SPECIES[kind], KEY = 'xcn_ranch_' + kind + '_v1';
-  let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  let st = null; try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= { built: false, lv: 1, feed: 0, animals: [], t: Date.now() };
-  const save = () => { st.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const save = () => { st.t = Date.now(); try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
   const holder = new THREE.Group(); holder.position.set(plot.x, 0, plot.z); holder.rotation.y = plot.rot; scene.add(holder);
   const base = new THREE.Group(); base.position.set(spot.x, 0, spot.z); base.rotation.y = spot.rot; holder.add(base);
   const toLocal = (x, z) => { const [a, b] = worldToPlot(plot, x, z), dx = a - spot.x, dz = b - spot.z, c = Math.cos(spot.rot), s = Math.sin(spot.rot); return [dx * c - dz * s, dx * s + dz * c]; };

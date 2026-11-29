@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 栅栏门（菜园门口、自家空地门口用） =====
 // 用户说：菜园的口子要有栅栏门；自家的空地（农场）也要有一圈栅栏
 import * as THREE from 'three';
@@ -40,10 +41,10 @@ export function createGate({ parent, x, z, axis = 'x', width = 2.4, height = 1.1
     const b = new THREE.Mesh(new THREE.BoxGeometry(.18, .16, .07), gold); b.position.set(lw - .1, height * .5, .1); lock.add(b);
     const sh = new THREE.Mesh(new THREE.TorusGeometry(.06, .016, 6, 14, Math.PI), new THREE.MeshStandardMaterial({ color: 0xbfc5cc, metalness: .8, roughness: .25 })); sh.position.set(lw - .1, height * .5 + .08, .1); lock.add(sh); }
   let open = false, locked = false;
-  if (key) try { open = localStorage.getItem(key) === '1'; locked = localStorage.getItem(key + '_lock') === '1'; } catch (e) {}
+  if (key) try { open = homesteadStorage.getItem(key) === '1'; locked = homesteadStorage.getItem(key + '_lock') === '1'; } catch (e) {}
   if (locked) open = false;
   lock.visible = locked;
-  const save = () => { if (key) try { localStorage.setItem(key, open ? '1' : '0'); localStorage.setItem(key + '_lock', locked ? '1' : '0'); } catch (e) {} };
+  const save = () => { if (key) try { homesteadStorage.setItem(key, open ? '1' : '0'); homesteadStorage.setItem(key + '_lock', locked ? '1' : '0'); } catch (e) {} };
   let ang = open ? 1 : 0;
   const apply = () => leaves.forEach(({ hinge, sgn }) => hinge.rotation.y = sgn * -dir * ang * Math.PI * .5);
   apply();

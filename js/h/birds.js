@@ -1,3 +1,4 @@
+import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 小鸟和蝴蝶（用户定的） =====
 // 小鸟：有点像宠物，有好感度。撒鸟食给它吃，好感会变高；好感满了，它会帮你吃掉菜园里的虫子。
 //   小鸟怕人：好感低的时候你一走近它就飞走。先撒鸟食，站着别动，它会过来吃。
@@ -88,9 +89,9 @@ function signPost(text) {
 
 export function createBirds({ scene, plot, side, garden, isNight = () => false, notify = () => {} }) {
   const KEY = 'xcn_birds_v1', now0 = Date.now();
-  let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  let st = null; try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= { birds: [0, 1, 2].map((k, i) => ({ id: i + 1, kind: k, love: 0, born: now0 - BIRD_GROW })), caged: [], house: { built: false, eggs: [] }, nextId: 4, arrive: now0 + 15 * 60000, t: now0 };
-  const save = () => { st.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const save = () => { st.t = Date.now(); try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
   const h = plot.size / 2;
   const W = (lx, lz) => { const [x, z] = plotToWorld(plot, lx, lz); return new THREE.Vector3(x, 0, z); };
   const [sx, sz] = BIRD_SITE(side), site = W(sx, sz);
@@ -307,11 +308,11 @@ export function buildButterfly(c) {
 }
 export function createButterflies({ scene, plot, garden, isNight = () => false }) {
   const KEY = 'xcn_bfly_v1', MAX = 14, BREED = 15 * 60 * 1000;
-  let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  let st = null; try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= { n: 5, next: Date.now() + BREED, t: Date.now() };
   // 离开的这段时间：两只以上会生宝宝；少于两只会有新的飞来
   while (st.next <= Date.now()) { if (st.n < MAX) st.n++; st.next += BREED; }
-  const save = () => { st.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  const save = () => { st.t = Date.now(); try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
   save();
   const h = plot.size / 2;
   const centers = () => { const beds = garden.beds || []; return beds.length ? beds.map(b => [b.wx, b.wz]) : [[plot.x, plot.z]]; };
