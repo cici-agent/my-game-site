@@ -48,28 +48,21 @@ function renderGames(el, { games }) {
 function renderCoins(el, { games, me }) {
   const db = games.filter(g => g.planetKind === 'coins');
   const have = new Set(db.map(g => localUrl(g.file_url)));
-  const extras = COIN_EXTRAS.filter(x => !have.has(x.file_url));
-  const icons = { '打字挑战赛': '⌨️', '打字排名赛': '🏆' };
-  const cards = [
-    ...db.map((g, i) => gameCard({ ...g, author: '' }, i, localUrl(g.file_url) + '?from=coins', '<span class="free">免费 · 赚金币</span>').replace(/(card-cover"[^>]*>)[^<]*/, `$1${icons[g.title] || '🪙'}`)),
-    ...extras.map((x, i) => `<a class="game-card" style="animation-delay:${(db.length + i) * .04}s" href="${x.file_url}?from=coins">
-        <div class="card-cover" style="background:${COVER_BG[(db.length + i) % COVER_BG.length]}">${x.icon}</div>
-        <div class="card-info"><h3>${esc(x.title)}</h3><div class="card-meta"><span>${esc(x.sub)}</span><span class="free">免费 · 赚金币</span></div></div></a>`),
-  ];
+  const local = COIN_EXTRAS.filter(x => !have.has(x.url));
   el.innerHTML = `<div class="coin-rule"><div class="big">🪙</div><div><b>玩游戏要花金币，在这里闯关赚金币！</b>
-      <div>这里的挑战都是免费玩的，答得越好，赚得越多。</div></div>
-      <div class="mine">我的金币<b>${me ? (me.profile.coins || 0) : '--'}</b></div></div>
-    <div class="games-grid">${cards.join('') || empty('挑战还在准备中…')}</div>`;
-  return cards.length + ' 个挑战';
+      <p>金币可以在宇宙里购买飞船、角色和道具。</p><div class="mine">我的金币<b>${me ? (me.profile.coins || 0) : '--'}</b></div></div></div>
+    <div class="games-grid">${db.map((g, i) => gameCard({ ...g, author: '' }, i, localUrl(g.file_url) + '?from=coins', '<span class="free">免费 · 赚金币</span>').replace(/(card-cover"[^>]*>)[^<]*/, `$1${({ '打字挑战': '⌨️', '数学挑战': '➗', '英语挑战': '🔤' })[g.title] || '🪙'}`)).join('')}
+    ${local.map((x, i) => `<a class="game-card" style="animation-delay:${Math.min(i,12)*.04}s" href="${x.url}?from=coins">
+      <div class="card-cover" style="background:${COVER_BG[(i+2)%COVER_BG.length]}">${x.icon}</div>
+      <div class="card-info"><h3>${esc(x.title)}</h3><div class="card-meta"><span>${esc(x.sub)}</span><span class="free">免费 · 赚金币</span></div></div></a>`).join('')}</div>`;
+  return `${db.length + local.length} 个免费挑战`;
 }
 
-// ---------- 🎨 创作星球 ----------
-async function renderCreate(el, { me }) {
-  el.innerHTML = `<div class="create-row">
-      <a class="big-card" href="editor.html?from=create" style="--g:linear-gradient(135deg,#8b6bff,#ff6b9d)">
-        <div class="ic">🪄</div><div><h3>AI 游戏工坊</h3><p>说出你的点子，AI 几秒钟帮你做出一个游戏</p></div><span class="go">开始创作</span></a>
-      <a class="big-card" href="upload.html?from=create" style="--g:linear-gradient(135deg,#1e88e5,#42a5f5)">
-        <div class="ic">📤</div><div><h3>上传游戏</h3><p>已经做好的游戏文件，直接上传发布</p></div><span class="go">去上传</span></a>
+// ---------- 🏠 创作星球 ----------
+function renderCreate(el, { me }) {
+  el.innerHTML = `<div class="create-links">
+      <a class="create-link" href="ai-create.html?from=create"><div class="ic">✨</div><div><h3>AI 游戏工坊</h3><p>把你的点子变成能玩的游戏</p></div><span class="go">开始创作</span></a>
+      <a class="create-link" href="upload.html?from=create"><div class="ic">📤</div><div><h3>上传游戏</h3><p>已经做好的游戏文件，直接上传发布</p></div><span class="go">去上传</span></a>
     </div>
     <h4 class="st-h">📝 我的草稿</h4><div class="draft-list" id="drafts"><div class="empty">加载中…</div></div>
     <p class="st-note">发布后的游戏要等管理员审核，通过后会出现在游戏星球。</p>`;
@@ -147,7 +140,7 @@ async function renderHome(el, ctx) {
   const stage=el.querySelector('#lotteryStage'), lotteryStatus=el.querySelector('#lotteryStatus');
   const spinBtn=el.querySelector('#lotterySpin'), boxesBtn=el.querySelector('#lotteryBoxes');
   const lockLottery=v=>{spinBtn.disabled=v;boxesBtn.disabled=v;spinBtn.style.opacity=boxesBtn.style.opacity=v?'.55':'1';};
-  const renderWheel=()=>{stage.innerHTML='<div id="wheelArrow" style="position:absolute;top:0;z-index:3;font-size:28px;color:#e03131;text-shadow:0 1px white">▼</div><div id="wheelDisc" style="position:relative;width:176px;height:176px;border-radius:50%;border:6px solid #fff;background:conic-gradient(#ffd43b 0 120deg,#74c0fc 120deg 240deg,#ff8787 240deg 360deg);box-shadow:0 4px 16px #0003;transition:transform 3.4s cubic-bezier(.08,.7,.12,1)"><span style="position:absolute;top:18%;left:50%;transform:translateX(-50%);font-size:14px;font-weight:900;color:#503500">🪙5</span><span style="position:absolute;bottom:24%;right:13%;font-size:14px;font-weight:900;color:#163a60">🪙10</span><span style="position:absolute;bottom:24%;left:13%;font-size:14px;font-weight:900;color:#651b1b">🪙15</span><div style="position:absolute;left:50%;top:50%;width:20px;height:20px;background:white;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 1px 4px #555"></div></div>';};
+  const renderWheel=()=>{stage.innerHTML='<div id="wheelArrow" style="position:absolute;top:0;z-index:3;font-size:28px;color:#e03131;text-shadow:0 1px white">▼</div><div id="wheelDisc" style="position:relative;width:176px;height:176px;border-radius:50%;border:6px solid #fff;background:conic-gradient(#ffd43b 0 90deg,#74c0fc 90deg 180deg,#ff8787 180deg 270deg,#b197fc 270deg 360deg);box-shadow:0 4px 16px #0003;transition:transform 3.4s cubic-bezier(.08,.7,.12,1)"><span style="position:absolute;top:18%;left:50%;transform:translateX(-50%);font-size:14px;font-weight:900;color:#503500">🪙5</span><span style="position:absolute;top:50%;right:7%;transform:translateY(-50%);font-size:14px;font-weight:900;color:#163a60">🪙10</span><span style="position:absolute;bottom:17%;left:50%;transform:translateX(-50%);font-size:14px;font-weight:900;color:#651b1b">🪙15</span><span style="position:absolute;top:50%;left:6%;transform:translateY(-50%);font-size:12px;font-weight:900;color:#39226d">🎁道具</span><div style="position:absolute;left:50%;top:50%;width:20px;height:20px;background:white;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 1px 4px #555"></div></div>';};
   const renderBoxes=()=>{stage.innerHTML='<div style="display:flex;gap:10px">'+['🎁','🎁','🎁'].map((icon,i)=>`<button data-box="${i}" style="font-size:44px;width:76px;height:82px;border:2px solid #b197fc;border-radius:16px;background:#fff;cursor:pointer;transition:transform .2s">${icon}</button>`).join('')+'</div>';};
   const rewardCall=async()=>{const {data,error}=await getSupabase().rpc('checkin_lottery');if(error)throw error;if(!data)throw new Error('没有收到抽奖结果');p.coins=data.coins;const bal=el.querySelector('.who .coins b');if(bal)bal.textContent=data.coins;return data;};
   const resultText=data=>{const a=data.award||{};let text=`抽到 ${a.amount} 金币`;if(data.bonus_item)text+=`，还额外获得 ${data.bonus_item.icon||'🎁'}${data.bonus_item.name} ×1`;return `🎉 ${text}！当前余额 ${data.coins} 金币。`;};
@@ -174,9 +167,9 @@ async function renderHome(el, ctx) {
     catch(err){console.error('lottery failed',err);spinBtn.disabled=false;lotteryStatus.textContent='抽奖暂时没成功，转盘继续转，再点一次试试。';return;}
     spinBtn._spinning=false; cancelAnimationFrame(spinBtn._raf);
     const disc=stage.querySelector('#wheelDisc'), a=result.award||{};
-    const sector=({5:0,10:1,15:2}[a.amount]??0), segment=120, targetMod=((360-(sector*segment+segment/2))%360+360)%360;
+    const sector=result.bonus_item?3:({5:0,10:1,15:2}[a.amount]??0), segment=90, targetMod=((360-(sector*segment+segment/2))%360+360)%360;
     const startAngle=spinBtn._angle, duration=4200;
-    // 三次缓出：从当前转速平滑减速到零，确保最后正对金币奖项中心。
+    // 缓出减速，最后准确指向本次金币奖或额外道具格中心。
     const minTravel=spinBtn._speed*duration/3000;
     let travel=(targetMod-(startAngle%360)+360)%360;
     while(travel<minTravel)travel+=360;
