@@ -7,6 +7,7 @@ import { homesteadStorage } from './storage.js';
 //         蛋在鸟屋里：你收走了就不会孵；不收的话过一阵可能会孵出小鸟宝宝。
 // 蝴蝶：飞来飞去当装饰，也会生宝宝；用蝴蝶网抓，抓到的能卖。
 import * as THREE from 'three';
+import { wildlifePath } from './wildlife-path.js';
 import { plotToWorld } from './garden.js';
 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .7, ...o });
@@ -87,7 +88,31 @@ function signPost(text) {
   return g;
 }
 
-export function createBirds({ scene, plot, side, garden, isNight = () => false, notify = () => {} }) {
+function gardenPoints(garden) {
+  return (garden.beds || []).filter(b => b.g?.visible !== false).map(b => [b.wx, b.wz]);
+}
+
+function wildlifeSpot(plot, garden, habitat, zone, height = 0, near = null) {
+  const centers = zone === 'garden' ? gardenPoints(garden) : habitat[zone] || [];
+  const half = plot.size / 2 - 4;
+  for (let i = 0; i < 25; i++) {
+    const center = near ? [near.x, near.z] : centers.length ? centers[Math.floor(Math.random() * centers.length)] : null;
+    const spread = near ? 5 : zone === 'garden' ? 2 : zone === 'town' ? 12 : 15;
+    const [x, z] = center ? [center[0] + rnd(-spread, spread), center[1] + rnd(-spread, spread)]
+      : plotToWorld(plot, rnd(-half, half), rnd(-half, half));
+    if (!habitat.blocked(x, z) && !habitat.wet?.(x, z)) return new THREE.Vector3(x, height, z);
+  }
+  for (const lx of [-half, half, 0]) for (const lz of [half, -half, 0]) {
+    const [x, z] = plotToWorld(plot, lx, lz);
+    if (!habitat.blocked(x, z) && !habitat.wet?.(x, z)) return new THREE.Vector3(x, height, z);
+  }
+  const [x, z] = plotToWorld(plot, 0, half);
+  return new THREE.Vector3(x, height, z);
+}
+
+const wildZones = ['town', 'neighbor', 'yard'];
+
+export function createBirds({ scene, plot, side, garden, habitat = { blocked: () => false }, isNight = () => false, notify = () => {} }) {
   const KEY = 'xcn_birds_v1', now0 = Date.now();
   let st = null; try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= { birds: [0, 1, 2].map((k, i) => ({ id: i + 1, kind: k, love: 0, born: now0 - BIRD_GROW })), caged: [], house: { built: false, eggs: [] }, nextId: 4, arrive: now0 + 15 * 60000, t: now0 };
@@ -107,15 +132,10 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
   const roofPos = () => new THREE.Vector3(rnd(-.12, .12), 2.66, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), face).add(site);
   buildHome();
 
-  // 小鸟在空地里随便找个地方落下（不落在房子上）
-  function groundSpot(near) {
-    for (let i = 0; i < 30; i++) {
-      let p;
-      if (near) p = new THREE.Vector3(near.x + rnd(-6, 6), 0, near.z + rnd(-6, 6));
-      else { const lx = rnd(-h + 3, h - 3), lz = rnd(-h + 3, h - 3); if (Math.abs(lx) < 11 && lz > -12 && lz < 6) continue; p = W(lx, lz); }
-      return p;
-    }
-    return site.clone().add(new THREE.Vector3(1.5, 0, 1.5));
+  function groundSpot(d, zone = null) {
+    const young = !isAdult(d), loyal = d.love >= LOVE_BUG;
+    if (young) return wildlifeSpot(plot, garden, habitat, 'yard', 0, site);
+    return wildlifeSpot(plot, garden, habitat, loyal ? 'garden' : zone || wildZones[d.id % wildZones.length]);
   }
   const farSpot = () => { const a = Math.random() * 6.28; return new THREE.Vector3(plot.x + Math.cos(a) * (h + 30), 14, plot.z + Math.sin(a) * (h + 30)); };
 
@@ -124,14 +144,19 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
   const isAdult = d => Date.now() - d.born >= BIRD_GROW;
   function spawn(d, at) {
     const m = buildBird(d.kind); scene.add(m.root);
-    const b = { d, m, p: (at || groundSpot()).clone(), state: 'ground', t: rnd(1, 4), fly: null, ph: Math.random() * 10, face: Math.random() * 6.28, bugT: bugVisitDelay(d.love), hop: 0 };
+    const b = { d, m, p: (at && !habitat.blocked(at.x, at.z) ? at : groundSpot(d)).clone(), state: 'ground', t: rnd(1, 4), fly: null, ph: Math.random() * 10, face: Math.random() * 6.28, bugT: bugVisitDelay(d.love), hop: 0 };
+    m.root.position.copy(b.p);
     live.push(b); return b;
   }
   function despawn(b) { scene.remove(b.m.root); live.splice(live.indexOf(b), 1); }
-  st.birds.forEach(d => spawn(d));
   function flyTo(b, to, then, extra) {
-    const dist = b.p.distanceTo(to);
-    b.fly = { from: b.p.clone(), to: to.clone(), t: 0, dur: .6 + dist / 6, peak: Math.max(b.p.y, to.y) + 1.2 + Math.min(4, dist * .15), then, ...extra };
+    if (habitat.blocked(to.x, to.z)) return;
+    const path = wildlifePath(b.p, to, habitat.blocked);
+    if (!path.length) return;
+    const points = [b.p.clone(), ...path];
+    const lengths = path.map((p, i) => Math.hypot(p.x - points[i].x, p.z - points[i].z));
+    const dist = lengths.reduce((sum, length) => sum + length, 0);
+    b.fly = { points, lengths, dist, t: 0, dur: .6 + dist / 7, then, ...extra };
     b.state = 'fly'; b.m.root.visible = true;
   }
   const resident = d => st.house.built && d.love >= LOVE_HOME;
@@ -140,14 +165,16 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
   let seeds = null;
   const seedMat = M(0xe8c070, { roughness: 1 });
   function dropSeeds(x, z) {
+    if (habitat.blocked(x, z)) return false;
     if (seeds) scene.remove(seeds.g);
     const g = new THREE.Group(); g.position.set(x, .02, z); scene.add(g);
     for (let i = 0; i < 26; i++) { const s = new THREE.Mesh(SPH, seedMat); s.scale.set(.025, .012, .018); s.position.set(rnd(-.3, .3), 0, rnd(-.3, .3)); s.rotation.y = rnd(0, 3); g.add(s); }
     seeds = { g, x, z, n: 4, life: 180 };
-    // 附近醒着的小鸟会飞过来吃（最多 4 只）
+    // 附近醒着的小鸟会飞过来吃（最多两只）
     const day = !isNight();
-    live.filter(b => day && b.state !== 'sleep' && b.state !== 'bug' && Math.hypot(b.p.x - x, b.p.z - z) < 35).sort((a, c) => Math.hypot(a.p.x - x, a.p.z - z) - Math.hypot(c.p.x - x, c.p.z - z)).slice(0, 4)
+    live.filter(b => day && b.state !== 'sleep' && b.state !== 'bug' && Math.hypot(b.p.x - x, b.p.z - z) < 35).sort((a, c) => Math.hypot(a.p.x - x, a.p.z - z) - Math.hypot(c.p.x - x, c.p.z - z)).slice(0, 2)
       .forEach((b, i) => setTimeout(() => { if (seeds && b.state !== 'sleep' && live.includes(b)) flyTo(b, new THREE.Vector3(x + rnd(-.35, .35), 0, z + rnd(-.35, .35)), 'seed'); }, 300 + i * 900));
+    return true;
   }
 
   // ---------- 下蛋、孵小鸟、新的野鸟飞来（离开游戏时也照算） ----------
@@ -169,7 +196,7 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
     }
     if (st.birds.length < 3 && now >= st.arrive) {
       const d = { id: st.nextId++, kind: Math.floor(Math.random() * BIRD_KINDS.length), love: 0, born: now - BIRD_GROW }; st.birds.push(d);
-      if (!quiet) { const b = spawn(d, farSpot()); flyTo(b, groundSpot(), 'ground'); notify(`🐦 一只${BIRD_KINDS[d.kind].name}飞到你家来了`); }
+      if (!quiet) { const b = spawn(d, farSpot()); flyTo(b, groundSpot(d), 'ground'); notify(`🐦 一只${BIRD_KINDS[d.kind].name}飞到你家来了`); }
       st.arrive = now + 15 * 60000;
     }
     if (st.birds.length >= 3) st.arrive = Math.max(st.arrive, now + 60000);
@@ -183,7 +210,7 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
   let cageBird = null, cageKind = -1;
 
   let lastP = null, pSpeed = 0, saveT = 0, tickT = 0, t0 = 0;
-  const Y = new THREE.Vector3(0, 1, 0);
+  const nextFlightPoint = new THREE.Vector3();
   function update(dt, ppos, pface, held) {
     t0 += dt;
     if (lastP) pSpeed = pSpeed * .8 + .2 * (Math.hypot(ppos.x - lastP.x, ppos.z - lastP.z) / Math.max(dt, .001)); lastP = { x: ppos.x, z: ppos.z };
@@ -198,11 +225,21 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
       const dp = Math.hypot(b.p.x - ppos.x, b.p.z - ppos.z);
       // 天黑：住鸟屋的回鸟屋，别的飞走；天亮再回来
       if (night && b.state !== 'sleep' && !(b.state === 'fly' && b.fly.then === 'sleep')) flyTo(b, resident(d) ? holePos() : farSpot(), 'sleep');
-      if (!night && b.state === 'sleep') { if (!resident(d)) b.p.copy(farSpot()); else b.p.copy(holePos()); flyTo(b, groundSpot(resident(d) ? site : null), 'ground'); }
+      if (!night && b.state === 'sleep') flyTo(b, groundSpot(d), 'ground');
       if (b.state === 'fly') {
         const f = b.fly; f.t += dt; const k = Math.min(1, f.t / f.dur);
-        b.p.lerpVectors(f.from, f.to, k); b.p.y += Math.sin(k * Math.PI) * (f.peak - Math.max(f.from.y, f.to.y)) + (f.from.y > f.to.y ? 0 : 0);
-        const dx = f.to.x - f.from.x, dz = f.to.z - f.from.z; if (Math.hypot(dx, dz) > .1) b.face = Math.atan2(dx, dz);
+        let distance = k * f.dist, leg = 0;
+        while (leg < f.lengths.length - 1 && distance > f.lengths[leg]) distance -= f.lengths[leg++];
+        const from = f.points[leg], to = f.points[leg + 1];
+        nextFlightPoint.lerpVectors(from, to, f.lengths[leg] ? distance / f.lengths[leg] : k);
+        if (habitat.blocked(nextFlightPoint.x, nextFlightPoint.z)) {
+          b.fly = null; b.state = 'ground'; b.t = 0; b.p.y = 0;
+          continue;
+        }
+        b.p.copy(nextFlightPoint);
+        b.p.y += Math.sin(k * Math.PI) * (1.2 + Math.min(4, f.dist * .15));
+        const dx = to.x - from.x, dz = to.z - from.z;
+        if (Math.hypot(dx, dz) > .1) b.face = Math.atan2(dx, dz);
         b.m.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * (.3 + Math.sin(b.ph * 38) * .9); });
         b.m.body.rotation.x = k < .2 ? -.3 : k > .85 ? .2 : 0;
         if (k >= 1) {
@@ -216,12 +253,13 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
         b.hop = Math.max(0, b.hop - dt);
         const peck = b.state === 'seed' || b.state === 'bug' ? Math.max(0, Math.sin(b.ph * 9)) : Math.max(0, Math.sin(b.ph * 2.3) - .6) * 2.5;
         b.m.head.rotation.x = peck * .8; b.m.head.position.y = .2 - peck * .05;
-        if (b.state === 'ground' && Math.random() < dt * .8) { b.hop = .25; b.face += rnd(-1, 1); const s = .12; b.p.x += Math.sin(b.face) * s; b.p.z += Math.cos(b.face) * s; }
+        if (b.state === 'ground' && Math.random() < dt * .8) { b.hop = .25; b.face += rnd(-1, 1); const s = .12; const x = b.p.x + Math.sin(b.face) * s, z = b.p.z + Math.cos(b.face) * s;
+          if (!habitat.blocked(x, z)) { b.p.x = x; b.p.z = z; } }
         b.p.y = (b.state === 'perch' ? b.p.y : 0);
         r.position.y = b.p.y + Math.sin((b.hop / .25) * Math.PI) * .08;
         // 怕人：好感低，你一走近就飞；好感中等，你跑过来才飞；好感高就不怕
         const scared = d.love < 30 ? (dp < 3.2 && pSpeed > .6) : d.love < LOVE_BRAVE ? (dp < 2.4 && pSpeed > 9) : false;
-        if (scared && b.state !== 'bug') { flyTo(b, groundSpot(), 'ground'); continue; }
+        if (scared && b.state !== 'bug') { flyTo(b, groundSpot(d), 'ground'); continue; }
         if (b.state === 'seed') {
           if (!seeds) b.state = 'ground';
           else if (b.t <= 0) { seeds.n--; b.t = 2.5; const before = d.love; d.love = Math.min(LOVE_FULL, d.love + 8);
@@ -233,15 +271,19 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
           // 换个地方：飞去别处 / 停到鸟屋顶上
           const c = Math.random();
           if (st.house.built && resident(d) && c < .3) flyTo(b, roofPos(), 'perch');
-          else if (c < .65) flyTo(b, groundSpot(resident(d) || !isAdult(d) ? site : null), 'ground');
+          else if (c < .78) {
+            const zone = Math.random() < .18 ? wildZones[Math.floor(Math.random() * wildZones.length)] : null;
+            flyTo(b, groundSpot(d, zone), 'ground');
+            b.t = rnd(5, 10);
+          }
           else b.t = rnd(2, 5);
         }
         // 好感满的小鸟：时不时去菜园找虫子吃
         if (d.love >= LOVE_BUG && !night && (b.state === 'ground' || b.state === 'perch') && b.bugT <= 0) {
           const busy = new Set(live.flatMap(other => other.state === 'bug' ? [other.bed] : other.fly?.then === 'bug' ? [other.fly.bed] : []));
-          const list = garden.bugBeds().filter(bed => !busy.has(bed.i));
+          const list = garden.bugBeds().filter(bed => !busy.has(bed.i) && !habitat.blocked(bed.x, bed.z));
           b.bugT = list.length ? bugVisitDelay(d.love) : 4;
-          if (list.length) { const bd = list[Math.floor(Math.random() * list.length)]; flyTo(b, new THREE.Vector3(bd.x + rnd(-.6, .6), 0, bd.z + rnd(-.6, .6)), 'bug', { bed: bd.i }); }
+          if (list.length) { const bd = list[Math.floor(Math.random() * list.length)]; flyTo(b, new THREE.Vector3(bd.x, 0, bd.z), 'bug', { bed: bd.i }); }
         }
       }
       if (b.state !== 'sleep') { r.position.x = b.p.x; r.position.z = b.p.z; if (b.state === 'fly') r.position.y = b.p.y; r.rotation.y = b.face; }
@@ -272,9 +314,9 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
     build() { st.house.built = true; save(); buildHome(); },
     demolish() { st.house = { built: false, eggs: [] }; save(); buildHome(); },
     collectEggs() { const n = st.house.eggs.length; st.house.eggs = []; save(); showEggs(); return n; },
-    seed(x, z) { dropSeeds(x, z); },
+    seed(x, z) { return dropSeeds(x, z); },
     catchBird(b) { const i = st.birds.indexOf(b.d); if (i < 0) return null; st.birds.splice(i, 1); st.caged.push({ kind: b.d.kind, love: b.d.love, born: b.d.born }); despawn(b); save(); return BIRD_KINDS[b.d.kind].name; },
-    release(x, z) { const c = st.caged.pop(); if (!c) return null; const d = { id: st.nextId++, kind: c.kind, love: c.love, born: c.born }; st.birds.push(d); const b = spawn(d, new THREE.Vector3(x, 1, z)); flyTo(b, groundSpot({ x, z }), 'ground'); save(); return BIRD_KINDS[c.kind].name; },
+    release(x, z) { const c = st.caged.pop(); if (!c) return null; const d = { id: st.nextId++, kind: c.kind, love: c.love, born: c.born }; st.birds.push(d); const b = spawn(d, new THREE.Vector3(x, 1, z)); flyTo(b, groundSpot(d), 'ground'); save(); return BIRD_KINDS[c.kind].name; },
     lastCaged() { const c = st.caged[st.caged.length - 1]; return c ? BIRD_KINDS[c.kind].name : '小鸟'; },
     soldCaged(n) { st.caged.splice(Math.max(0, st.caged.length - n), n); save(); },
     collide(p) { if (!st.house.built) return; const dx = p.x - site.x, dz = p.z - site.z, d = Math.hypot(dx, dz); if (d < .4 && d > 1e-4) { p.x = site.x + dx / d * .4; p.z = site.z + dz / d * .4; } },
@@ -282,7 +324,7 @@ export function createBirds({ scene, plot, side, garden, isNight = () => false, 
       love() { st.birds.forEach(d => { d.love = LOVE_FULL; d.born = Math.min(d.born, Date.now() - BIRD_GROW); }); save(); },
       egg() { if (!st.house.built) return false; st.house.eggs.push({ t: Date.now(), kind: Math.floor(Math.random() * BIRD_KINDS.length) }); save(); showEggs(); return true; },
       hatch() { st.house.eggs.forEach(e => { e.t = 0; e.dud = false; }); tick(Date.now(), false); save(); },
-      bird() { st.arrive = 0; const n = st.birds.length; if (n >= 3) { const d = { id: st.nextId++, kind: Math.floor(Math.random() * BIRD_KINDS.length), love: 0, born: Date.now() - BIRD_GROW }; st.birds.push(d); const b = spawn(d, farSpot()); flyTo(b, groundSpot(), 'ground'); } else tick(Date.now(), false); save(); },
+      bird() { st.arrive = 0; const n = st.birds.length; if (n >= 3) { const d = { id: st.nextId++, kind: Math.floor(Math.random() * BIRD_KINDS.length), love: 0, born: Date.now() - BIRD_GROW }; st.birds.push(d); const b = spawn(d, farSpot()); flyTo(b, groundSpot(d), 'ground'); } else tick(Date.now(), false); save(); },
       live, get seeds() { return seeds; },
     },
   };
@@ -306,27 +348,39 @@ export function buildButterfly(c) {
   root.scale.setScalar(1.6);
   return { root, wings };
 }
-export function createButterflies({ scene, plot, garden, isNight = () => false }) {
-  const KEY = 'xcn_bfly_v1', MAX = 14, BREED = 15 * 60 * 1000;
+export function createButterflies({ scene, plot, garden, habitat = { blocked: () => false }, isNight = () => false }) {
+  const KEY = 'xcn_bfly_v1', MAX = 10, BREED = 15 * 60 * 1000;
   let st = null; try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
-  st ||= { n: 5, next: Date.now() + BREED, t: Date.now() };
+  st ||= { n: 4, next: Date.now() + BREED, t: Date.now() };
   // 离开的这段时间：两只以上会生宝宝；少于两只会有新的飞来
-  while (st.next <= Date.now()) { if (st.n < MAX) st.n++; st.next += BREED; }
+  if (st.next <= Date.now()) {
+    const arrivals = 1 + Math.floor((Date.now() - st.next) / BREED);
+    if (st.n < MAX) st.n = Math.min(MAX, st.n + arrivals);
+    st.next += arrivals * BREED;
+  }
   const save = () => { st.t = Date.now(); try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
   save();
-  const h = plot.size / 2;
-  const centers = () => { const beds = garden.beds || []; return beds.length ? beds.map(b => [b.wx, b.wz]) : [[plot.x, plot.z]]; };
-  function target(f) {
-    if (Math.random() < .7) { const c = centers(), [x, z] = c[Math.floor(Math.random() * c.length)]; return new THREE.Vector3(x + rnd(-2.5, 2.5), rnd(.4, 1.6), z + rnd(-2.5, 2.5)); }
-    const [x, z] = plotToWorld(plot, rnd(-h + 4, h - 4), rnd(-h + 4, h - 4)); return new THREE.Vector3(x, rnd(.5, 2.2), z);
+  let nextZone = 0;
+  const zones = ['garden', 'town', 'neighbor', 'yard', 'town', 'neighbor'];
+  const target = f => wildlifeSpot(plot, garden, habitat, f.zone, rnd(.65, 1.85));
+  function setFlight(f) {
+    if (Math.random() < .07) f.zone = zones[Math.floor(Math.random() * zones.length)];
+    f.route = wildlifePath(f.p, target(f), habitat.blocked);
+    f.to = f.route.shift() || f.p;
   }
   const list = [];
   function sync() {
     while (list.length > st.n) { const f = list.pop(); scene.remove(f.m.root); }
-    while (list.length < st.n) { const m = buildButterfly(Math.floor(Math.random() * BFLY_COLORS.length)); scene.add(m.root); const f = { m, p: null, to: null, ph: Math.random() * 10, sp: rnd(1, 1.6) }; f.p = target(f); f.to = target(f); list.push(f); }
+    while (list.length < st.n) {
+      const m = buildButterfly(Math.floor(Math.random() * BFLY_COLORS.length));
+      const f = { m, zone: zones[nextZone++ % zones.length], p: null, to: null, route: [], ph: Math.random() * 10, sp: rnd(1.8, 2.7) };
+      f.p = target(f); setFlight(f);
+      m.root.position.copy(f.p); scene.add(m.root); list.push(f);
+    }
   }
   sync();
   let saveT = 0;
+  const delta = new THREE.Vector3(), candidate = new THREE.Vector3();
   function update(dt) {
     const night = isNight(), now = Date.now();
     if (now >= st.next) { st.next = now + BREED; if (st.n >= 2 ? st.n < MAX : true) { st.n++; sync(); save(); } }
@@ -334,10 +388,14 @@ export function createButterflies({ scene, plot, garden, isNight = () => false }
     list.forEach(f => {
       f.m.root.visible = !night; if (night) return;
       f.ph += dt;
-      const d = f.to.clone().sub(f.p), L = d.length();
-      if (L < .3) f.to = target(f);
-      else f.p.addScaledVector(d, Math.min(1, f.sp * dt / L));
-      const r = f.m.root; r.position.set(f.p.x + Math.sin(f.ph * 2.1) * .25, f.p.y + Math.sin(f.ph * 3.3) * .2, f.p.z + Math.cos(f.ph * 1.7) * .25);
+      const d = delta.subVectors(f.to, f.p), L = d.length();
+      if (L < .1) { if (f.route.length) f.to = f.route.shift(); else setFlight(f); }
+      else {
+        candidate.copy(f.p).addScaledVector(d, Math.min(1, f.sp * dt / L));
+        if (habitat.blocked(candidate.x, candidate.z)) setFlight(f);
+        else f.p.copy(candidate);
+      }
+      const r = f.m.root; r.position.set(f.p.x, f.p.y + Math.sin(f.ph * 3.3) * .2, f.p.z);
       r.rotation.y = Math.atan2(d.x, d.z);
       f.m.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * Math.sin(f.ph * 16) * 1.1; });
     });
@@ -349,7 +407,7 @@ export function createButterflies({ scene, plot, garden, isNight = () => false }
   return {
     update, nearest, get count() { return st.n; },
     catchOne(p) { const f = nearest(p); if (!f) return false; list.splice(list.indexOf(f), 1); scene.remove(f.m.root); st.n--; if (st.n < 2) st.next = Math.min(st.next, Date.now() + BREED); save(); return true; },
-    release(x, z) { st.n++; sync(); const f = list[list.length - 1]; f.p.set(x, 1.2, z); f.to = target(f); save(); },
+    release(x, z) { st.n++; sync(); const f = list[list.length - 1]; if (!habitat.blocked(x, z)) f.p.set(x, 1.2, z); setFlight(f); save(); },
     debug: { add(k = 3) { st.n = Math.min(MAX, st.n + k); sync(); save(); }, list },
   };
 }

@@ -24,6 +24,28 @@ export function createNet(me) {
       if (!ok) return []; const r = await q(sb.from('homestead_events').select('id,actor_id,kind,bed,n,created_at').eq('owner_id', id).order('id'));
       const rows = r.data || []; if (rows.length) await q(sb.from('homestead_events').delete().in('id', rows.map(x => x.id))); return rows;
     },
+    looseNetwork: ok ? {
+      id,
+      async list() {
+        const r = await q(sb.from('homestead_loose_animals').select('id,origin,kind,animal,x,z,open,claimed_by'));
+        return r.error ? null : r.data;
+      },
+      async insert(a) {
+        const r = await q(sb.from('homestead_loose_animals').insert({ id: a.id, kind: a.kind, animal: a.rec, x: a.x, z: a.z }));
+        return !r.error;
+      },
+      async move(a) { await q(sb.from('homestead_loose_animals').update({ x: a.x, z: a.z }).eq('id', a.id).eq('open', true)); },
+      async close(id) {
+        const r = await q(sb.from('homestead_loose_animals').update({ open: false }).eq('id', id).eq('open', true));
+        if (r.error) return false;
+        await q(sb.from('homestead_loose_animals').delete().eq('id', id).eq('open', false).is('claimed_by', null));
+        return true;
+      },
+      async claim(id) {
+        const r = await q(sb.rpc('claim_homestead_loose_animal', { animal_id: id }));
+        return r.error ? null : r.data;
+      },
+    } : null,
     // 在线的人：每个人隔一会儿广播一下自己在哪
     presence(onPos) {
       if (!ok || !sb.channel) return { send() {} };
@@ -134,6 +156,13 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
   function nearBed(p) { for (const h of homes.values()) { const bd = h.garden.nearest(p.x, p.z); if (bd) return { h, bd, i: h.garden.beds.indexOf(bd) }; } return null; }
   return {
     sync, onPos, update, collide, nearBed, homes,
+    watching(x, z) {
+      const now = performance.now();
+      for (const other of others.values()) {
+        if (now - other.last < 12000 && Math.hypot(x - other.to.x, z - other.to.z) < 175) return true;
+      }
+      return false;
+    },
     hold(uid, sec = 180) { hold.set(uid, Date.now() + sec * 1000); },
     nameOf: uid => (homes.get(uid) || {}).name,
     online: uid => { const o = others.get(uid); return o && performance.now() - o.last < 6000 ? o.av.root.position : null; },

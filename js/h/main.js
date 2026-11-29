@@ -432,6 +432,7 @@ const $ = id => document.getElementById(id);
 // ---------- 我的菜园：先放在离出生点最近的那块空地上（以后改成在镇政府领到的那块） ----------
 const garden = createGarden({ scene, plot: homePlot, side: gardenSide, daylight: () => growLight() });
 const house = createHouse({ scene, plot: homePlot, side: gardenSide, speed: () => garden.speed, darkness: () => darkness(), wallet: garden.wallet, notify: m => toast(m) });
+garden.setGreenhouse(house.greenhouseBeds());
 garden.addContainer('cabinet', house.cabinet, () => house.persist());
 garden.addContainer('safe', house.safe, () => house.persist());
 
@@ -516,10 +517,35 @@ const houseCook = createCooker('house', 'xcn_cook_house', k => giveCooked(k, '�
 // 🐟 鱼塘（鱼、虾、螃蟹）
 const pond = createPond({ scene, plot: homePlot, side: gardenSide, isNight: () => darkness() > .55, notify: m => toast(m) });
 if (homesteadStorage.getItem('xcn_newbie_pond') === '1') { pond.build(); try { homesteadStorage.setItem('xcn_newbie_pond', '0'); } catch (e) {} }   // 新手一开始就有一个最低级的小池塘（用户说：每个一开始的家都有）
-const birds = createBirds({ scene, plot: homePlot, side: gardenSide, garden, isNight: () => darkness() > .55, notify: m => toast(m) });
-const loose = createLoose({ scene, plot: homePlot, gateOpen: () => homeGate.open, isNight: () => darkness() > .55, notify: m => toast(m),
+const nearbyPlots = visiblePlots.filter(p => p !== homePlot)
+  .sort((a, b) => Math.hypot(a.x - homePlot.x, a.z - homePlot.z) - Math.hypot(b.x - homePlot.x, b.z - homePlot.z)).slice(0, 3);
+const wildlifeHabitat = {
+  blocked: (x, z) => visiblePlots.some(plot => Math.abs(x - plot.x) < 22 && Math.abs(z - plot.z) < 22 && inHouse(plot, x, z, .7))
+    || inShopArea(x, z, .5),
+  wet: (x, z) => byStream(x, z, .2) || Math.hypot(x, z) > WR - 7,
+  neighbor: nearbyPlots.map(plot => plotToWorld(plot, 0, plot.size / 2 - 12)),
+  town: [LAY.roads[0], ...LAY.roads.slice(1, 3)].flatMap(road => {
+    const candidates = road.pts.filter((p, i) => i % 17 === 0 && Math.hypot(p.x - homePlot.x, p.z - homePlot.z) > homePlot.size * .75);
+    return candidates.sort((a, b) => Math.hypot(a.x - homePlot.x, a.z - homePlot.z) - Math.hypot(b.x - homePlot.x, b.z - homePlot.z)).slice(0, 2).map(p => [p.x, p.z]);
+  }),
+};
+const birds = createBirds({ scene, plot: homePlot, side: gardenSide, garden, habitat: wildlifeHabitat, isNight: () => darkness() > .55, notify: m => toast(m) });
+const looseView = new THREE.Vector3();
+const looseTownDestinations = [{ x: 8, z: -12 }, { x: -10, z: 13 }, { x: 13, z: 7 }];
+const loose = createLoose({ scene, plot: homePlot, gateOpen: () => homeGate.passable, network: net.looseNetwork, groundAt: bridgeHeight,
+  townPath: animal => {
+    animal.townTarget ??= looseTownDestinations[Math.floor(Math.random() * looseTownDestinations.length)];
+    return carePath(animal, animal.townTarget).map(p => [p.x, p.z]);
+  },
+  watched: animal => {
+    const distance = Math.hypot(animal.x - player.pos.x, animal.z - player.pos.z);
+    if (distance < 16 || neighbors.watching(animal.x, animal.z)) return true;
+    looseView.set(animal.x, .7, animal.z).project(camera);
+    return (overview || distance < 175) && Math.abs(looseView.x) < 1.12 && Math.abs(looseView.y) < 1.12 && looseView.z > -1 && looseView.z < 1;
+  },
+  isNight: () => darkness() > .55, notify: m => toast(m),
   avoid: (x, z) => inPasture(homePlot, PASTURES, x, z, 1.5) || inGarden(homePlot, gardenSide, x, z, 1) || coop.inside({ x, z }) || pond.nearSign({ x, z }) });
-const bfly = createButterflies({ scene, plot: homePlot, garden, isNight: () => darkness() > .55 });
+const bfly = createButterflies({ scene, plot: homePlot, garden, habitat: wildlifeHabitat, isNight: () => darkness() > .55 });
 const KIT_OF = { cow: 'cowshed', sheep: 'sheeppen', pig: 'pigsty', duck: 'duckhouse' };
 const PRODUCT = { cow: ['milk', '挤牛奶', '瓶牛奶'], sheep: ['wool', '剪羊毛', '团羊毛'], pig: ['truffle', '捡松露', '个松露'], duck: ['duckegg', '捡鸭蛋', '个鸭蛋'] };
 const MEAT_NAME = { beef: '牛肉', mutton: '羊肉', pork: '猪肉', duckmeat: '鸭肉' };
@@ -759,7 +785,7 @@ function ranchPrompt(it) {
     if (it === 'glove' && r.nearHome(player.pos)) return demoLabel(r.kind, r.homeName, r.count);
     const b = r.nearAnimal(player.pos);
     if (b) { const a = r.info(b), nm = b.baby ? K.baby : K.name, [prod, verb] = PRODUCT[r.kind];
-      if (it === 'knife') return { label: killT > performance.now() && killB === b ? '⚠️ 再按一次 E：确定杀掉' : `🔪 杀${nm}（得到 ${b.baby ? K.meatN[1] : K.meatN[0]} 块${MEAT_NAME[K.meat]}）`, sub: '杀掉就没有了', can: true };
+      if (it === 'knife' && !a.remote && !a.shared && !a.pending) return { label: killT > performance.now() && killB === b ? '⚠️ 再按一次 E：确定杀掉' : `🔪 杀${nm}（得到 ${b.baby ? K.meatN[1] : K.meatN[0]} 块${MEAT_NAME[K.meat]}）`, sub: '杀掉就没有了', can: true };
       if (r.kind === 'pig' && r.dirt(b) > .15) { if (it === 'can') return { label: `🚿 给${nm}洗澡`, sub: '在泥坑里玩脏了 · 太脏的话拱松露会慢一点', can: true }; if (!(a && a.ready)) return { label: `🐷 ${nm}身上好脏`, sub: '选中 🪣 水壶按 E 给它洗澡', can: false }; }
       if (a && a.ready) { if (r.kind !== 'sheep') return { label: `${r.look.prod} ${verb}`, sub: `${itemInfo(prod).name}能卖钱`, can: true };
         return it === 'shears' ? { label: '✂️ 剪羊毛（2 团）', sub: '剪完以后会慢慢再长出来', can: true } : { label: '🧶 羊毛长满了', sub: '选中 ✂️ 剪刀按 E 剪羊毛', can: false }; }
@@ -1159,6 +1185,7 @@ const publishMe = () => net.publish(homeIdx, garden.snapshot(), dog.has ? { has:
 async function pullNeighbors() { neighbors.sync(await net.states()); }
 const live = net.presence(p => neighbors.onPos(p));
 if (net.ok) {
+  loose.syncVillage(); setInterval(() => loose.syncVillage(), 2200);
   if (metMayor && assignments && !mine) net.claim(homeIdx).then(ok => { if (ok) publishMe(); });
   pullNeighbors(); readInbox();
   setInterval(pullNeighbors, 20000); setInterval(readInbox, 10000); setInterval(() => { if (metMayor) publishMe(); }, 20000);
@@ -1270,8 +1297,11 @@ function looseAction() {
   if (it === 'rope' && L) { loose.unlead(); toast(`🪢 松开了${loose.nameOf(L)}`); return true; }
   const a = loose.nearest(player.pos);
   if (a && a !== L) {
-    if (it === 'rope') { loose.lead(a); toast(`🪢 牵住${loose.nameOf(a)}了：带它走进${homeNameOf(a.kind)}的围栏里`); return true; }
-    if (it === 'knife') { if (!(killT > performance.now() && killB === a)) { killT = performance.now() + 3000; killB = a; toast('⚠️ 3 秒内再按一次 E 确定杀掉'); return true; }
+    if (it === 'rope') {
+      loose.lead(a).then(ok => toast(ok ? `🪢 牵住${loose.nameOf(a)}了：带它走进${homeNameOf(a.kind)}的围栏里` : '这只动物暂时牵不了，可能已经被别人牵走了。'));
+      return true;
+    }
+    if (it === 'knife' && !a.remote && !a.shared && !a.pending) { if (!(killT > performance.now() && killB === a)) { killT = performance.now() + 3000; killB = a; toast('⚠️ 3 秒内再按一次 E 确定杀掉'); return true; }
       killT = 0; const [meat, n] = meatOf(a); loose.remove(a); if (!garden.bag.add(meat, n)) garden.chest.add(meat, n); toast(`🔪 得到 ${n} 块${itemInfo(meat).name}`); return true; }
     return false;
   }
@@ -1313,7 +1343,7 @@ function birdAction() {
     if (!BIRD_ITEMS.includes(it) || it === 'birdhouse') return false;
   }
   if (it === 'birdhouse') { toast(birds.built ? '🏡 你已经立了一个鸟屋' : '🏡 鸟屋要放在“鸟屋的地方”（空地里的小木牌）'); return true; }
-  if (it === 'birdseed') { const [x, z] = frontOf(1.4); bag.take('birdseed'); birds.seed(x, z); toast('🌻 撒了一把鸟食：站着别动，等小鸟飞过来'); return true; }
+  if (it === 'birdseed') { const [x, z] = frontOf(1.4); if (!birds.seed(x, z)) { toast('🌻 到屋外再撒鸟食。'); return true; } bag.take('birdseed'); toast('🌻 撒了一把鸟食：站着别动，等小鸟飞过来'); return true; }
   if (it === 'cage') { const b = birds.nearestBird(p, 2); if (!b) { toast('🧺 走到小鸟旁边再按 E'); return true; } const nm = birds.catchBird(b); bag.take('cage'); give('cagebird'); toast(`🧺 把${nm}关进鸟笼了：选中它就能拿着看`); return true; }
   if (it === 'cagebird') { const [x, z] = frontOf(1); const nm = birds.release(x, z); bag.take('cagebird'); give('cage'); toast(`🐦 ${nm}飞出来了`); return true; }
   if (it === 'bugnet') { if (!bfly.catchOne(p)) { toast('🥍 没抓到，走近一点'); return true; } give('butterfly'); toast('🦋 抓到一只蝴蝶！'); stamina.use('work'); return true; }
@@ -2014,7 +2044,7 @@ if (ME?.profile?.role === 'admin') {
     $('dbgHouse').innerHTML = [1, 2, 3, 4, 5].map(l => `<button class="${l === house.level ? 'on' : ''}" data-l="${l}">${l} 级 · ${HOUSE_NAMES[l]}</button>`).join('');
     $('dbgHouse').querySelectorAll('button').forEach(b => b.onclick = () => {
       if (sleeping) wakeUp();
-      const l = +b.dataset.l, up = l > house.level; house.debug.setLevel(l); renderDbgHouse();
+      const l = +b.dataset.l, up = l > house.level; house.debug.setLevel(l); garden.setGreenhouse(house.greenhouseBeds()); renderDbgHouse();
       // 人在房子里面的话，挪到门口，免得卡在墙里
       if (house.inside(player.pos) || Math.hypot(player.pos.x - house.doorWorld()[0], player.pos.z - house.doorWorld()[1]) < 16) { [player.pos.x, player.pos.z] = house.doorWorld(); player.pos.y = 0; }
       toast(`🏠 房子${up ? '升级' : '变'}成 ${l} 级：${HOUSE_NAMES[l]}`);
@@ -2228,7 +2258,7 @@ renderer.setAnimationLoop(() => {
   homeGate.update(dt); HOME_GAPS.forEach(g => g.gate.update(dt));
   step(dt);
   // 站在哪块田旁边：显示能做什么
-  nearBed = overview ? null : garden.nearest(player.pos.x, player.pos.z);
+  nearBed = overview ? null : garden.nearest(player.pos.x, player.pos.z, player.pos.y);
   nearBox = !overview && !nearBed && garden.nearChest(player.pos.x, player.pos.z);
   nearHouse = !overview && !nearBed ? house.nearThing(player.pos) : null;
   nearShop = !overview && !nearBed ? shops.find(s => s.near(player.pos)) || false : false;

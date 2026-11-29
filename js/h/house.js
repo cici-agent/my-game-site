@@ -114,10 +114,12 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   function persist() { if (!save) return; st.cabinet = cabinet.slots; st.safe = safe.slots; st.powerAt = lastPower; st.t = Date.now(); try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
 
   // 当前这一级的东西
+  let greenhousePlanters = [];
   let L, root, roof, upper, things, solids, walls, inner, lights, doors, stairs, floorH;
 
   function build() {
     if (root) { group.remove(root); root.traverse(o => { if (o.geometry && o.geometry !== BOX && o.geometry !== CYL && o.geometry !== SPH) o.geometry.dispose(); }); }
+    greenhousePlanters = [];
     L = LEVELS[st.level]; root = new THREE.Group(); root.position.set(spot.x, 0, spot.z); group.add(root);
     roof = new THREE.Group(); root.add(roof); upper = new THREE.Group(); root.add(upper);
     things = []; solids = []; walls = []; inner = []; lights = []; doors = []; stairs = null; floorH = L.H2 ? L.H + .2 : 0;
@@ -308,9 +310,11 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
       [[0, 0, -gd, gw * 2, gh, 0], [-side * gw, 0, 0, gd * 2, gh, Math.PI / 2]].forEach(([x, y, z, w2, h2, ry]) => { const pn = new THREE.Mesh(new THREE.PlaneGeometry(w2, h2), glass); pn.position.set(x, h2 / 2, z); pn.rotation.y = ry; gg.add(pn); });
       const groof = new THREE.Mesh(new THREE.PlaneGeometry(gw * 2, gd * 2), glass); groof.rotation.x = -Math.PI / 2; groof.position.y = gh; gg.add(groof);
       put(tbox(gw * 2, .06, gd * 2, mt('tile'), 1.2), [0, .03, 0], null, gg);
-      [[-1, -1.6], [1, -1.6], [-1, 1.6], [1, 1.6]].forEach(([i, z]) => { add(BOX, M({ color: 0x8a5a2b }), [i * 1.4, .35, z], [1.6, .7, .7], null, gg);
-        for (let k = 0; k < 4; k++) add(SPH, M({ color: [0x5fae4a, 0xe8352b, 0xffd23f, 0x7dbf3a][k] }), [i * 1.4 - .6 + k * .4, .82, z], [.15, .2, .15], null, gg); });
       extraFloor.gh = { x: gx, z: gg.position.z, w: gw, d: gd };
+      greenhousePlanters = [-1.2, 1.15].map(z => {
+        const [x, wz] = toWorld(gx - side * 1.45, gg.position.z + z);
+        return { x, z: wz, y: fy + .26 };
+      });
       // 温室：前面敞开，从外面走进去；另外两面玻璃挡路
       walls.push({ ax: gx - gw, az: gg.position.z - gd, bx: gx + gw, bz: gg.position.z - gd, holes: [], y0: 0, h: gh });
       walls.push({ ax: gx - side * gw, az: gg.position.z - gd, bx: gx - side * gw, bz: gg.position.z + gd, holes: [], y0: 0, h: gh });
@@ -573,7 +577,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     if (t.kind === 'safe') return { label: '🔐 打开保险箱', sub: '保险箱：12 格 —— 别人破门也偷不走', can: true };
     if (t.kind === 'bed') return { label: `🛏️ 在${t.name}上睡觉`, sub: `睡觉回体力（${t.name}：每分钟 +${Math.round((BED_RATE[t.type] || .06) * 60)}）· 时间照常走`, can: true };
     if (t.kind === 'stove') return { label: '🍳 灶台', sub: '选中生的东西按 E 做饭', can: false };
-    if (t.kind === 'greenhouse') return { label: '🌱 温室', sub: '冬天也能种菜（和天气一起做）', can: false };
+    if (t.kind === 'greenhouse') return { label: '🌱 温室', sub: '两只种植盆，每盆可以种两棵菜。靠近种植盆就能操作。', can: false };
     if (t.kind === 'powerMeter') return { label: '⚡ 给电表充值', sub: `余额 ${creditText()} 菜币 · 每盏每小时 ${POWER_RATE} 菜币`, can: true };
     if (t.kind === 'switch') return { label: roomOn(t.room) ? '💡 关灯' : '💡 开灯', sub: st.powerCredit > 0 ? `电费余额 ${creditText()} 菜币` : '电费余额为零，到门边电表充值', can: true };
     if (t.kind === 'fire') return { label: st.lights.fire ? '🔥 把壁炉的火灭掉' : '🔥 点壁炉', sub: '又亮又暖', can: true };
@@ -652,6 +656,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   };
   build();
   return { addPowerCredit, creditText, update, collide, inside, groundAt, floorOf, nearThing, describe, act, cabinet, safe, persist, debug,
+    greenhouseBeds: () => greenhousePlanters,
     get level() { return st.level; }, get name() { return HOUSE_NAMES[st.level]; },
     doorWorld: () => toWorld(L.door.x, L.D + 1.4) };
 }
