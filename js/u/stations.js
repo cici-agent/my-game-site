@@ -148,12 +148,13 @@ async function renderHome(el, ctx) {
   spinBtn.onclick=async()=>{
     if(spinBtn.disabled)return;
     if(!spinBtn._spinning){spinBtn._spinning=true;spinStart();return;}
-    spinBtn.disabled=true;clearInterval(spinBtn._spinTimer);let result;
-    try{result=await rewardCall();}catch(err){console.error('lottery failed',err);lotteryStatus.textContent='抽奖暂时没成功，请稍后再试。';spinBtn._spinning=false;spinBtn.disabled=false;spinBtn.textContent='🎡 转盘（点停）';return;}
+    spinBtn.disabled=true;lotteryStatus.textContent='正在揭晓你的奖品……';let result;
+    try{result=await rewardCall();}catch(err){console.error('lottery failed',err);clearInterval(spinBtn._spinTimer);lotteryStatus.textContent='抽奖暂时没成功，请稍后再试。';spinBtn._spinning=false;spinBtn.disabled=false;spinBtn.textContent='🎡 转盘（点停）';return;}
+    clearInterval(spinBtn._spinTimer);
     const disc=stage.querySelector('#wheelDisc');
-    // 四格分别对应金币5/10/15和额外道具；道具在第4格。
-    const a=result.award||{}, sector=result.bonus_item?3:({5:0,10:1,15:2}[a.amount]??0), center=sector*90+45;
-    if(disc)disc.style.transform=`rotate(${360*5-center}deg)`;
+    // 四格分别对应金币5/10/15和额外道具；箭头最终准确指向本次主奖。
+    const a=result.award||{}, sector=result.bonus_item?3:({5:0,10:1,15:2}[a.amount]??0);
+    if(disc)disc.style.transform=`rotate(${360*5-sector*90}deg)`;
     lotteryStatus.textContent='转盘正在减速……';
     setTimeout(()=>{lotteryStatus.textContent=resultText(result);spinBtn._spinning=false;spinBtn.disabled=false;spinBtn.textContent='🎡 转盘（点停）';},3500);
   };
