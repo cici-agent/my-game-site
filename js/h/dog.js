@@ -460,9 +460,15 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       if (st.bath?.stage !== 'ready' || dist2(owner,pos) > 3) return false;
       st.bath = null; st.leading = true; mode = 'led'; save(); return true;
     },
-    callBack(exit) {
-      if (st.bath?.stage !== 'ready') return false;
-      st.bath = null; st.returning = { exit }; save(); return true;
+    callBack(shopExit) {
+      if (!st.has || st.chain || st.boarding || st.returning || frisState) return false;
+      if (st.bath && st.bath.stage !== 'ready') return false;
+      st.returning = st.bath ? { exit: shopExit } : {};
+      st.bath = null;
+      st.leading = false;
+      rewardCommand = null;
+      save();
+      return true;
     },
     train(command, owner) {
       if (!Object.hasOwn(commands,command) || !api.near(owner) || st.bath || frisState || st.returning) return '先走到空闲的小狗身边训练。';

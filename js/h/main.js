@@ -1492,8 +1492,15 @@ $('dogClose').onclick = () => {
 $('dogRename').onclick = () => askDogName(false);
 $('dogLead').onclick = () => { $('dogFeedback').textContent = toggleLead(); renderDogHud(true); };
 $('dogCall').onclick = () => {
-  const [x,z] = petStore.door();
-  if (dog.callBack({x,z})) $('dogFeedback').textContent = '它正在从萌宠小屋跑向你。';
+  const [x, z] = petStore.door();
+  let message;
+  if (dog.boarding) message = '小狗在寄养，去萌宠小屋接它吧。';
+  else if (dog.chained) message = '小狗拴在桩上，先去解开狗链。';
+  else if (dog.returning) message = '小狗已经在跑过来了。';
+  else if (dog.bath && dog.bath.stage !== 'ready') message = '等洗完澡再唤它。';
+  else if (dog.frisbeeOut) message = '小狗正在捡飞盘，等它忙完吧。';
+  else if (dog.callBack({ x, z })) message = '小狗听到了，正在跑向你。';
+  if (message) $('dogFeedback').textContent = message;
   renderDogHud(true);
 };
 $('dogCommands').onclick = e => {
@@ -1513,7 +1520,7 @@ function renderDogHud(now) {
   else if (dog.bath) el.textContent = dog.bath.stage === 'ready' ? '🛁 洗好了 · 接狗或让它跑回来' : '🛁 ' + bathHint();
   else if (dog.returning) el.textContent = '🐾 小狗正在跑回来';
   else el.textContent += dog.leading ? ' · 已牵住 · 训练小狗' : ' · 训练小狗';
-  $('dogCall').hidden = dog.bath?.stage !== 'ready';
+  $('dogCall').textContent = dog.bath?.stage === 'ready' ? '让它跑回来' : '唤小狗过来';
   $('dogLead').textContent = dog.leading ? '松开狗链' : '牵住小狗';
   $('dogReward').disabled = !dog.canReward || !dog.near(player.pos);
   $('dogTitle').textContent = dog.name + ' · 飞盘练习 ' + (dog.skills.fetch || 0) + '/' + MASTERY;
