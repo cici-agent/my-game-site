@@ -751,7 +751,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   // item：'can' 水壶 / 'glove' 手套 / 'seed_xxx' 种子 / 菜 / null
   function plan(bd, item) {
     const b = bd.st;
-    if (item === 'can' && st.bucket < 1) return { kind: null, label: '🪣 水桶空了', msg: '🪣 去地图西边的小溪装水。' };
+    if (item === 'can' && st.bucket < 1) return { kind: null, label: '🪣 水桶空了', msg: '🪣 去地图上的村西小河装水。' };
     if (item === 'can') return { kind: 'water', label: bd.st.moist >= .99 ? '💧 浇水（已经很湿了，再浇会太多）' : '💧 浇水' };
     if (item === 'glove') {
       if (b.bugs > 0) return { kind: 'shoo', label: `🧤 抓虫子（${b.bugs} 只）` };

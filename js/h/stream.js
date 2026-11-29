@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 
 const points = [
-  [-323, -78], [-315, -61], [-305, -43], [-297, -27], [-288, -12],
-  [-282, 5], [-294, 24], [-280, 46], [-268, 58], [-275, 78], [-264, 101],
-  [-272, 117], [-282, 132], [-295, 149], [-306, 153],
+  [-109, -166], [-114, -150], [-125, -126], [-126, -103], [-122, -78],
+  [-115, -62], [-108, -48], [-107, -31], [-105, -11], [-106, 12],
+  [-109, 38], [-118, 62], [-127, 87], [-130, 109], [-113, 129],
+  [-109, 149], [-116, 163],
 ];
 const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-const SEGMENTS = 160;
+const SEGMENTS = 186;
 const channel = curve.getSpacedPoints(SEGMENTS);
 const length = curve.getLength();
 const halfWidth = t => {
@@ -15,16 +16,17 @@ const halfWidth = t => {
 };
 
 function nearestChannel(x, z, margin) {
-  if (x < -330 - margin || x > -253 + margin || z < -87 - margin || z > 163 + margin) return null;
+  if (x < -150 - margin || x > -94 + margin || z < -174 - margin || z > 171 + margin) return null;
   let best = Infinity, hit = null;
   for (let i = 1; i < channel.length; i++) {
     const a = channel[i - 1], b = channel[i], dx = b.x - a.x, dz = b.z - a.z;
     const q = THREE.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
     const bx = a.x + q * dx, bz = a.z + q * dz;
     const distance = Math.hypot(x - bx, z - bz);
-    if (distance < best && distance <= halfWidth((i - 1 + q) / SEGMENTS) + margin) {
+    const width = halfWidth((i - 1 + q) / SEGMENTS);
+    if (distance < best && distance <= width + margin) {
       best = distance;
-      hit = [bx, bz];
+      hit = { x: bx, z: bz, depth: Math.max(0, width - distance) };
     }
   }
   return hit;
@@ -35,7 +37,13 @@ export function byStream(x, z, margin = 0) {
 }
 
 export function streamBobber(pos) {
-  return nearestChannel(pos.x, pos.z, 3);
+  const hit = nearestChannel(pos.x, pos.z, 3);
+  return hit && [hit.x, hit.z];
+}
+
+export function streamDepth(pos) {
+  const depth = nearestChannel(pos.x, pos.z, 0)?.depth || 0;
+  return .64 * THREE.MathUtils.smoothstep(depth, .04, 2);
 }
 
 function streamStrip(scale) {
@@ -58,7 +66,7 @@ function streamStrip(scale) {
   return mesh;
 }
 
-export const streamAccess = { x: -280, z: 46 };
+export const streamAccess = { x: -106, z: 12 };
 
 export function createStream(scene) {
   function surface(scale, color, height) {
@@ -80,7 +88,7 @@ export function createStream(scene) {
   const forward = new THREE.Vector3(), normal = new THREE.Vector3();
   const point = new THREE.Vector3();
   const stones = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),
-    new THREE.MeshStandardMaterial({ color: 0x928b79, roughness: 1 }), 32);
+    new THREE.MeshStandardMaterial({ color: 0x928b79, roughness: 1 }), Math.ceil(SEGMENTS / 5));
   scene.add(stones);
   channel.filter((_, index) => index % 5 === 2).forEach((p, i) => {
     const along = (i * 5 + 2) / SEGMENTS;
@@ -93,7 +101,7 @@ export function createStream(scene) {
     stones.setMatrixAt(i, drop.matrix);
   });
   return function updateStream(seconds, player, overview) {
-    ripples.visible = overview || player.x < -195;
+    ripples.visible = overview || (player.x < -60 && Math.abs(player.z) < 230);
     if (!ripples.visible) return;
     for (let i = 0; i < ripples.count; i++) {
       const t = (i / ripples.count + seconds * 1.5 / length) % 1;

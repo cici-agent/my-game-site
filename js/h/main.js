@@ -15,7 +15,7 @@ import { createPond, inPond, CRITTER } from './pond.js';
 import { createBirds, createButterflies } from './birds.js';
 import { createLoose } from './loose.js';
 import { BUCKET_CAPACITY, IRRIGATORS, tankCapacity } from './irrigation.js';
-import { byStream, streamAccess, createStream, streamBobber } from './stream.js';
+import { byStream, streamAccess, createStream, streamBobber, streamDepth } from './stream.js';
 import { createNet, createNeighbors, DOG_RANGE } from './neighbors.js';
 import { createGrill, createCooker, RECIPES, COOKED_FOOD, FUEL, STOVES, grillSpot } from './cook.js';
 import { createRanch, pastureSpots, inPasture, RANCH_FEED, feedFor } from './ranch.js';
@@ -620,7 +620,7 @@ function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.
 function doAction() {
   if (sleeping) return wakeUp();
   if (!shopOpen && !chestOpen && waterAction()) return;
-  if (!shopOpen && !chestOpen && selItem() === 'rod' && streamBobber(player.pos)) return fishAction('stream');
+  if (!shopOpen && !chestOpen && streamAction(selItem())) return renderBag();
   if (!chestOpen && !shopOpen && dog.lostNear(player.pos) >= 0) {
     if (dog.recover(player.pos,garden.bag)) { garden.saveVisit(); renderBag(); toast('🥏 找回飞盘了！'); }
     else toast('背包满了，腾出位置再捡。');
@@ -917,7 +917,7 @@ $('mayorChat').onsubmit = async event => {
   sendingChat = true;
   $('mayorSend').disabled = true;
   const messages = [
-    { role: 'system', content: '你是儿童农场游戏菜鸟家园的村长。用亲切简短的中文直接回应玩家刚打的字，记住近期对话。可以聊生活、虚构故事和种菜。种菜时在快捷栏选种子，到空田按 E 播种，选浇水桶按 E 浇水，空桶可以去地图西边的小溪装满，小萝卜水分充足时约五分钟成熟。不要编造施肥、翻地等游戏没有的操作，土湿时不用浇水，西北角的萌宠小屋能洗澡治病。礼物要玩家通过赠礼按钮实际交付。不要索取个人信息，不要声称已经发放物品或修改游戏。' },
+    { role: 'system', content: '你是儿童农场游戏菜鸟家园的村长。用亲切简短的中文直接回应玩家刚打的字，记住近期对话。可以聊生活、虚构故事和种菜。种菜时在快捷栏选种子，到空田按 E 播种，选浇水桶按 E 浇水，空桶可以去地图上的村西小河装满，小萝卜水分充足时约五分钟成熟。不要编造施肥、翻地等游戏没有的操作，土湿时不用浇水，西北角的萌宠小屋能洗澡治病。礼物要玩家通过赠礼按钮实际交付。不要索取个人信息，不要声称已经发放物品或修改游戏。' },
     ...mayorHistory.slice(-10), { role: 'user', content: message },
   ];
   logMayorLine('user', message);
@@ -1120,7 +1120,7 @@ function mapLabel(text, bg, fg, w = 64) {
 const meMark = mapLabel('📍 你在这里', '#e8473e', '#ffffff', 80);
 const meRing = new THREE.Mesh(new THREE.RingGeometry(5, 8, 32), new THREE.MeshBasicMaterial({ color: 0xe8473e, depthTest: false, transparent: true }));
 meRing.rotation.x = -Math.PI / 2; meRing.renderOrder = 19; mapMarks.add(meRing);
-mapLabel('💧 西边小溪', '#d8f5f3', '#164752', 48).position.set(streamAccess.x, 26, streamAccess.z);
+mapLabel('💧 村西小河', '#d8f5f3', '#164752', 48).position.set(streamAccess.x, 26, streamAccess.z);
 const homeMark = mapLabel('🏡 我的空地', '#f5b800', '#3a2a00', 80); homeMark.position.set(homePlot.x, 50, homePlot.z);
 { const g = new THREE.Group(); g.position.set(homePlot.x, 1.5, homePlot.z); g.rotation.y = homePlot.rot; mapMarks.add(g);
   const m = new THREE.MeshBasicMaterial({ color: 0xf5b800, depthTest: false }), S = homePlot.size, T = 3.5;
@@ -1291,6 +1291,28 @@ function updateFishing(dt) {
   rodMesh.position.set((hx + tipX) / 2, (hy + tipY) / 2, (hz + tipZ) / 2); rodMesh.lookAt(tipX, tipY, tipZ); rodMesh.rotateX(Math.PI / 2);
   const pa = fishLineGeo.attributes.position; pa.setXYZ(0, tipX, tipY, tipZ); pa.setXYZ(1, bobber.position.x, bobber.position.y + .05, bobber.position.z); pa.needsUpdate = true;
 }
+let nextNetCatch = 0;
+function streamAction(item) {
+  if (item !== 'rod' && item !== 'net') return false;
+  if (!streamBobber(player.pos)) return false;
+  if (item === 'rod') return fishAction('stream');
+  if (streamDepth(player.pos) < .12 || player.pos.y > .12) {
+    toast('🥅 走进小河里，再用渔网捞鱼。'); return true;
+  }
+  if (performance.now() < nextNetCatch) {
+    toast('🥅 等鱼游回来，再下一网。'); return true;
+  }
+  const itemKey = Math.random() < .82 ? 'fish' : 'shrimp';
+  if (!garden.bag.add(itemKey, 1) && !garden.chest.add(itemKey, 1)) {
+    toast('🎒 背包和箱子都满了。'); return true;
+  }
+  nextNetCatch = performance.now() + 3000;
+  garden.saveVisit();
+  stamina.use('work');
+  toast(`🥅 捞到一只${itemInfo(itemKey).name}！`);
+  return true;
+}
+
 function pondPrompt(it) {
   if (pond.nearSign(player.pos)) return it === 'pondkit' ? { label: '🏞️ 在这里挖鱼塘', sub: '这块地就是专门挖鱼塘的地方', can: true } : { label: '🏞️ 这里是挖鱼塘的地方', sub: '去动物小铺买鱼塘，放进背包，再到这里按 E 挖', can: false };
   if (!pond.nearEdge(player.pos)) return null;
@@ -1835,8 +1857,13 @@ function step(dt) {
   player.vy -= GRAV * dt; player.pos.y += player.vy * dt;
   // 脚下的高度：房子的地板、楼梯、二楼（上台阶时直接迈上去）
   // 鱼塘：水有深度，走进去会沉下去一截（用户说的）
-  const wd = pond.depthAt(player.pos), gy = wd > 0 ? -wd : house.groundAt(player.pos);
-  if (wd > 0 && !inWater) { pond.splash(player.pos.x, player.pos.z); toast('💦 扑通！掉进水里了'); } inWater = wd > 0;
+  const pondDepth = pond.depthAt(player.pos), riverDepth = pondDepth > 0 ? 0 : streamDepth(player.pos);
+  const wd = pondDepth || riverDepth, gy = wd > 0 ? -wd : house.groundAt(player.pos);
+  if (wd > .08 && !inWater) {
+    if (pondDepth) pond.splash(player.pos.x, player.pos.z);
+    toast('💦 扑通！走进水里了');
+  }
+  inWater = wd > .08;
   if (player.pos.y <= gy || (player.ground && player.pos.y - gy < .45 && player.vy <= 0)) { player.pos.y = gy; player.vy = 0; player.ground = true; } else player.ground = false;
   if (sleeping) { player.pos.set(sleeping.x, sleeping.y, sleeping.z); player.vy = 0; }
   // 碰撞：树、灌木、花坛；走到边上就停住
@@ -1946,8 +1973,16 @@ renderer.setAnimationLoop(() => {
   const waterSite = !overview && !sleeping && !shopOpen && !chestOpen && selItem() === 'can'
     ? (byStream(player.pos.x, player.pos.z, 1.5) && player.pos.y < 1.5 ? 'stream' : nearTank() ? 'tank' : null)
     : null;
-  const streamFishing = !overview && !sleeping && !shopOpen && !chestOpen && selItem() === 'rod' && streamBobber(player.pos);
-  if (streamFishing) {
+  const streamTool = selItem();
+  const streamNearby = !overview && !sleeping && !shopOpen && !chestOpen &&
+    (streamTool === 'rod' || streamTool === 'net') && streamBobber(player.pos);
+  if (streamNearby && streamTool === 'net') {
+    const canNet = streamDepth(player.pos) >= .12 && player.pos.y <= .12;
+    const label = canNet ? '用渔网捞鱼' : '走进小河再用渔网';
+    pr.innerHTML = `<b>${canNet ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${label}</b>`;
+    pr.classList.toggle('dim', !canNet); pr.classList.add('show');
+    $('actBtn').textContent = label; $('actBtn').classList.toggle('show', canNet);
+  } else if (streamNearby) {
     const onBank = !byStream(player.pos.x, player.pos.z, -.05);
     const current = fishing?.source === 'stream' ? fishing : null;
     const label = current?.phase === 'bite' ? '浮漂动了，收杆！' : current ? '等鱼上钩…' : '在小溪钓鱼';
