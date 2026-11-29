@@ -759,6 +759,14 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       st.activeDisc = { x: flight.x, z: flight.z };
       fetchT = 0; frisState = 'fly'; mode = 'fetch'; save(); return true;
     },
+    resetSwimming() {
+      if (!st.has || waterMode === 'swim' || waterMode === 'struggle') return false;
+      Object.assign(st, { swims: false, swimGoal: null, swimClasses: 0, swimLastDay: null, swimPack: null, lesson: null });
+      if (mode === 'lesson') mode = 'idle';
+      crossing = escapeBank = null;
+      save();
+      return true;
+    },
     debug: { pose(f, m, t = 999) { face = f; mode = m; timer = t; }, setFull(v) { st.full = v; save(); }, setLoyal(v) { st.loyal = v; save(); }, reset() { st = { has: false, skills: {}, lost: st.lost }; placed = false; save(); D.root.visible = false; frisState = null; fris.visible = false; showBowl(); } },
     save,
   };

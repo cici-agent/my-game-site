@@ -2028,6 +2028,17 @@ $('dbgNewbie').onclick = async () => { await net.release(); try { localStorage.s
 $('dbgRanchStuff').onclick = () => { const ok = garden.bag.add('hay', 10) && (garden.bag.count('shears') || garden.bag.add('shears', 1)) && (garden.bag.count('knife') || garden.bag.add('knife', 1)); renderBag(); toast(ok ? '🎁 送了草料、剪刀、菜刀' : '🎒 背包满了'); };
 $('dbgDogHungry').onclick = () => { dog.debug.setFull(10); toast('🐶 狗饿了'); };
 $('dbgDogLoyal').onclick = () => { dog.debug.setLoyal(100); toast('🐶 忠诚度满了：会帮你看菜园'); };
+$('dbgDogSwimReset').onclick = () => {
+  if (ME?.profile?.role !== 'admin') return;
+  if (!dog.has) return toast('🐶 你还没有小狗。');
+  if (dog.waterMode === 'swim' || dog.waterMode === 'struggle') return toast('🐾 等小狗上岸后再重置。');
+  if (dog.swimPack && !confirm('清除游泳进度并取消本期课程？剩余课程不退款。')) return;
+  if (dog.resetSwimming()) {
+    if (shopOpen && curShop === 'pet') renderShop();
+    renderDogHud(true);
+    toast('🏊 已重置，小狗可以重新报名学游泳。');
+  }
+};
 $('dbgDogReset').onclick = () => { if (confirm('把狗和狗盆都清掉？')) { dog.debug.reset(); toast('🐶 清掉了'); } };
 $('dbgStaLow').onclick = () => { stamina.set(0); toast('😩 体力用光了：走路会很慢'); };
 setInterval(() => { renderBag(); renderMoney(); }, 1500);
