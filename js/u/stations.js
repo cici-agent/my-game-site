@@ -147,23 +147,53 @@ async function renderHome(el, ctx) {
   const stage=el.querySelector('#lotteryStage'), lotteryStatus=el.querySelector('#lotteryStatus');
   const spinBtn=el.querySelector('#lotterySpin'), boxesBtn=el.querySelector('#lotteryBoxes');
   const lockLottery=v=>{spinBtn.disabled=v;boxesBtn.disabled=v;spinBtn.style.opacity=boxesBtn.style.opacity=v?'.55':'1';};
-  const renderWheel=()=>{stage.innerHTML='<div id="wheelArrow" style="position:absolute;top:0;z-index:3;font-size:28px;color:#e03131;text-shadow:0 1px white">▼</div><div id="wheelDisc" style="position:relative;width:176px;height:176px;border-radius:50%;border:6px solid #fff;background:conic-gradient(#ffd43b 0 90deg,#74c0fc 90deg 180deg,#ff8787 180deg 270deg,#b197fc 270deg 360deg);box-shadow:0 4px 16px #0003;transition:transform 3.4s cubic-bezier(.08,.7,.12,1)"><span style="position:absolute;top:20%;left:50%;transform:translateX(-50%);font-size:13px;font-weight:900;color:#503500">🪙5</span><span style="position:absolute;top:50%;right:8%;transform:translateY(-50%);font-size:13px;font-weight:900;color:#163a60">🪙10</span><span style="position:absolute;bottom:17%;left:50%;transform:translateX(-50%);font-size:13px;font-weight:900;color:#651b1b">🪙15</span><span style="position:absolute;top:50%;left:7%;transform:translateY(-50%);font-size:12px;font-weight:900;color:#39226d">🎁道具</span><div style="position:absolute;left:50%;top:50%;width:20px;height:20px;background:white;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 1px 4px #555"></div></div>';};
+  const renderWheel=()=>{stage.innerHTML='<div id="wheelArrow" style="position:absolute;top:0;z-index:3;font-size:28px;color:#e03131;text-shadow:0 1px white">▼</div><div id="wheelDisc" style="position:relative;width:176px;height:176px;border-radius:50%;border:6px solid #fff;background:conic-gradient(#ffd43b 0 120deg,#74c0fc 120deg 240deg,#ff8787 240deg 360deg);box-shadow:0 4px 16px #0003;transition:transform 3.4s cubic-bezier(.08,.7,.12,1)"><span style="position:absolute;top:18%;left:50%;transform:translateX(-50%);font-size:14px;font-weight:900;color:#503500">🪙5</span><span style="position:absolute;bottom:24%;right:13%;font-size:14px;font-weight:900;color:#163a60">🪙10</span><span style="position:absolute;bottom:24%;left:13%;font-size:14px;font-weight:900;color:#651b1b">🪙15</span><div style="position:absolute;left:50%;top:50%;width:20px;height:20px;background:white;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 1px 4px #555"></div></div>';};
   const renderBoxes=()=>{stage.innerHTML='<div style="display:flex;gap:10px">'+['🎁','🎁','🎁'].map((icon,i)=>`<button data-box="${i}" style="font-size:44px;width:76px;height:82px;border:2px solid #b197fc;border-radius:16px;background:#fff;cursor:pointer;transition:transform .2s">${icon}</button>`).join('')+'</div>';};
   const rewardCall=async()=>{const {data,error}=await getSupabase().rpc('checkin_lottery');if(error)throw error;if(!data)throw new Error('没有收到抽奖结果');p.coins=data.coins;const bal=el.querySelector('.who .coins b');if(bal)bal.textContent=data.coins;return data;};
   const resultText=data=>{const a=data.award||{};let text=`抽到 ${a.amount} 金币`;if(data.bonus_item)text+=`，还额外获得 ${data.bonus_item.icon||'🎁'}${data.bonus_item.name} ×1`;return `🎉 ${text}！当前余额 ${data.coins} 金币。`;};
-  const spinStart=()=>{renderWheel();lotteryStatus.textContent='转盘转起来啦！再点一次停下并开奖';spinBtn.textContent='🛑 点我停止';let deg=0;const disc=stage.querySelector('#wheelDisc');spinBtn._spinTimer=setInterval(()=>{deg=(deg+18)%360;if(disc)disc.style.transform=`rotate(${deg}deg)`;},45);};
+  const spinStart=()=>{
+    renderWheel(); lotteryStatus.textContent='转盘顺时针转动中！想停时再点一次';
+    spinBtn.textContent='🛑 点我停止'; spinBtn._spinning=true;
+    spinBtn._angle=0; spinBtn._lastFrame=0; spinBtn._speed=720;
+    const tick=now=>{
+      if(!spinBtn._spinning)return;
+      if(!spinBtn._lastFrame)spinBtn._lastFrame=now;
+      const dt=Math.min((now-spinBtn._lastFrame)/1000,.05); spinBtn._lastFrame=now;
+      spinBtn._angle+=spinBtn._speed*dt;
+      const disc=stage.querySelector('#wheelDisc'); if(disc)disc.style.transform=`rotate(${spinBtn._angle}deg)`;
+      spinBtn._raf=requestAnimationFrame(tick);
+    };
+    spinBtn._raf=requestAnimationFrame(tick);
+  };
   spinBtn.onclick=async()=>{
     if(spinBtn.disabled)return;
-    if(!spinBtn._spinning){spinBtn._spinning=true;spinStart();return;}
-    spinBtn.disabled=true;lotteryStatus.textContent='正在揭晓你的奖品……';let result;
-    try{result=await rewardCall();}catch(err){console.error('lottery failed',err);clearInterval(spinBtn._spinTimer);lotteryStatus.textContent='抽奖暂时没成功，请稍后再试。';spinBtn._spinning=false;spinBtn.disabled=false;spinBtn.textContent='🎡 转盘（点停）';return;}
-    clearInterval(spinBtn._spinTimer);
-    const disc=stage.querySelector('#wheelDisc');
-    // 四格分别对应金币5/10/15和额外道具；箭头最终准确指向本次主奖。
-    const a=result.award||{}, sector=result.bonus_item?3:({5:0,10:1,15:2}[a.amount]??0);
-    if(disc)disc.style.transform=`rotate(${360*5-sector*90}deg)`;
-    lotteryStatus.textContent='转盘正在减速……';
-    setTimeout(()=>{lotteryStatus.textContent=resultText(result);spinBtn._spinning=false;spinBtn.disabled=false;spinBtn.textContent='🎡 转盘（点停）';},3500);
+    if(!spinBtn._spinning){spinStart();return;}
+    // 用户点停后先等服务器抽出金币奖；等待期间转盘仍持续顺时针转动。
+    spinBtn.disabled=true; lotteryStatus.textContent='收到！转盘还在转，马上慢慢停下来……'; let result;
+    try{result=await rewardCall();}
+    catch(err){console.error('lottery failed',err);spinBtn.disabled=false;lotteryStatus.textContent='抽奖暂时没成功，转盘继续转，再点一次试试。';return;}
+    spinBtn._spinning=false; cancelAnimationFrame(spinBtn._raf);
+    const disc=stage.querySelector('#wheelDisc'), a=result.award||{};
+    const sector=({5:0,10:1,15:2}[a.amount]??0), segment=120, targetMod=((360-(sector*segment+segment/2))%360+360)%360;
+    const startAngle=spinBtn._angle, duration=4200;
+    // 三次缓出：从当前转速平滑减速到零，确保最后正对金币奖项中心。
+    const minTravel=spinBtn._speed*duration/3000;
+    let travel=(targetMod-(startAngle%360)+360)%360;
+    while(travel<minTravel)travel+=360;
+    const endAngle=startAngle+travel, started=performance.now();
+    const easeTick=now=>{
+      const t=Math.min((now-started)/duration,1), eased=1-Math.pow(1-t,3);
+      spinBtn._angle=startAngle+travel*eased;
+      if(disc)disc.style.transform=`rotate(${spinBtn._angle}deg)`;
+      if(t<1)requestAnimationFrame(easeTick);
+      else{
+        spinBtn._angle=endAngle;
+        const bonus=result.bonus_item?`，🎁额外获得${result.bonus_item.icon||'🎁'}${result.bonus_item.name} ×1`:'';
+        lotteryStatus.textContent=`🎉 停在 ${a.amount} 金币${bonus}！当前余额 ${result.coins} 金币。`;
+        spinBtn.disabled=false;spinBtn.textContent='🎡 转盘（点停）';
+      }
+    };
+    lotteryStatus.textContent='转盘慢慢减速……'; requestAnimationFrame(easeTick);
   };
   boxesBtn.onclick=()=>{
     if(boxesBtn.disabled)return;renderBoxes();lotteryStatus.textContent='挑一个盒子，看看今天的惊喜！';
