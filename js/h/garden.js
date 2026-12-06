@@ -423,7 +423,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     bed.sheltered = true;
     bed.g.visible = false;
     part(bed.g, G.box, M(0x89613f), [0, -.13, 0], [2.05, .30, 2.05]);
-    bed.g.scale.set(.72, 1, .72);
+    bed.g.scale.set(.58, 1, .45);
     return bed;
   });
   const allBeds = [...beds, ...shelteredBeds];
@@ -453,7 +453,10 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       const p = buildPlant(b.crop); p.tree = true; bd.plantsG.add(p.root); bd.plants.push(p); return;
     }
     for (let k = 0; k < (bd.sheltered ? 2 : PER_BED); k++) {
-      const p = buildPlant(b.crop); p.root.position.set(SPOTS[k][0], 0, SPOTS[k][1]); p.root.rotation.y = k * 1.3;
+      const p = buildPlant(b.crop);
+      const [x, z] = SPOTS[k];
+      p.root.position.set(x, 0, bd.sheltered ? 0 : z);
+      p.root.rotation.y = k * 1.3;
       p.root.scale.setScalar(b.crop === 'pumpkin' || b.crop === 'watermelon' ? 1.6 : 1.35);   // 菜做大一点，长的过程看得清楚
       bd.plantsG.add(p.root); bd.plants.push(p);
     }
@@ -642,7 +645,9 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     let best = null, bd = Infinity;
     allBeds.forEach((b, i) => {
       if (b.sheltered ? !b.g.visible || y > 1.7 : i >= active) return;
-      const dx = Math.max(0, Math.abs(lx - b.lx) - BED_W / 2), dz = Math.max(0, Math.abs(lz - b.lz) - BED_D / 2), d = Math.hypot(dx, dz) + Math.hypot(lx - b.lx, lz - b.lz) * .01;
+      const dx = Math.max(0, Math.abs(lx - b.lx) - BED_W * b.g.scale.x / 2);
+      const dz = Math.max(0, Math.abs(lz - b.lz) - BED_D * b.g.scale.z / 2);
+      const d = Math.hypot(dx, dz) + Math.hypot(lx - b.lx, lz - b.lz) * .01;
       if (d < .9 && d < bd) { bd = d; best = b; }
     });
     return best;
