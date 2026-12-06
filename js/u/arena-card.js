@@ -9,7 +9,7 @@ export function arenaCard() {
       <div class="arena-feature-info">
         <span class="arena-feature-mode">双人联机 · 房间码</span>
         <h3>盐线港 · 双基地攻防</h3>
-        <p>守住己方核心，突袭敌方基地。</p>
+        <p>与守卫一起守塔，拆掉敌方三座副核心，再攻主核心。</p>
         <small>原作 Felix Rieseberg · CC2 对战改编</small>
       </div>
     </a>`;
