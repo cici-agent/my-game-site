@@ -7,7 +7,7 @@ import { homesteadStorage } from './storage.js';
 //   收法：拔（整棵拔起来，给种子）/ 摘（只摘果子，不给种子；过一阵还会结，结太多次会枯萎，枯萎时小概率给几颗种子）
 //   收获装进背包，背包满了就装不下
 import * as THREE from 'three';
-import { BUCKET_CAPACITY, IRRIGATORS, tankCapacity, pourIntoTank, drainTank } from './irrigation.js';
+import { BUCKET_UPGRADES, bucketCapacity, IRRIGATORS, tankCapacity, pourIntoTank, drainTank } from './irrigation.js';
 import { createGate, PEN_FENCE, nearSegs } from './gate.js';
 
 // ---------- 作物（数值以后后台可改） ----------
@@ -29,8 +29,8 @@ export const CROPS = {
   cherry:     { name: '樱桃',   icon: '🍒', lv: 4, kind: 'tree', tree: '樱桃树', grow: 48 * 3600, regrow: 6 * 3600, picks: [8, 12],  yield: 2, witherSeed: .2, price: 6, fruit: 0xa3101e },
   watermelon: { name: '西瓜',   icon: '🍉', lv: 4, kind: 'pick', grow: 10 * 3600,   regrow: 5 * 3600, picks: [1, 3], yield: 1, witherSeed: .1, price: 70 },
 };
-// 菜园等级：田的数量（第 1 级 12 块，以后每级多 4 块）
-export const LEVELS = { 1: 12, 2: 16, 3: 20, 4: 24 };
+// 菜园等级：田的数量（第 1 级 16 块，以后每级多 4 块）
+export const LEVELS = { 1: 16, 2: 20, 3: 24, 4: 28 };
 const PER_BED = 5;
 const DRY_TIME = 3 * 3600;          // 浇一次水，大约 3 小时从全湿到全干
 // 虫子规则（用户定的）：
@@ -266,7 +266,8 @@ export function worldToPlot(plot, x, z) { const dx = x - plot.x, dz = z - plot.z
 // 选一边：最大的菜园（4 级）也不会压到路、别人的空地
 export function chooseSide(plot, isBlocked) {
   for (const side of [1, -1]) {
-    const r = gardenRect(plot, side, 4); let ok = true;
+    // Keep the original 24-bed footprint for choosing the side of existing gardens.
+    const r = gardenRect(plot, side, 3); let ok = true;
     for (let lx = r.x0 - 1; lx <= r.x1 + 1 && ok; lx += 1.5) for (let lz = r.z0 - 1; lz <= r.z1 + 1 && ok; lz += 1.5) {
       const [x, z] = plotToWorld(plot, lx, lz); if (isBlocked(x, z)) ok = false;
     }
@@ -316,7 +317,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   if (!st || !st.beds) st = { level: 1, speed: 1, beds: [], bag: null, t: Date.now() };
   if (st.coins === undefined) st.coins = 30;   // 菜币：刚来送 30 个；不能和金币换
   while (st.beds.length < LEVELS[4]) st.beds.push({ crop: null, g: 0, phase: 'grow', plants: PER_BED, picks: 0, moist: 0, bugs: 0, eat: 0 });
-  st.bucket ??= BUCKET_CAPACITY;
+  st.bucket ??= bucketCapacity(st.bucketUpgrade);
   st.irrigation ??= { active: null, tanks: {} };
   const irrigation = st.irrigation;
   const tank = () => irrigation.active ? irrigation.tanks[irrigation.active] : null;
@@ -518,7 +519,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
         const C = CROPS[b.crop], cycle = b.phase === 'regrow' ? C.regrow : C.grow, p = b.bugP || .5;
         per = cycle / -Math.log(1 - p) / Math.max(.2, growRate(b));   // 长得慢（缺水）时按实际要长的时间算
       } else per = EMPTY_BUG;
-      if (rnd() < hz(gs, per / (density * crowd))) { b.bugs++; events.push(['bug', b]); }
+      if (rnd() < hz(gs, per * 2.5 / (density * crowd))) { b.bugs++; events.push(['bug', b]); }
     });
     list.forEach(b => {
       // 打架：太多了就慢慢减少
@@ -861,7 +862,15 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   function birdEatBug(i) { const bd = beds[i]; if (!bd || bd.st.bugs <= 0) return false; bd.st.bugs--; catchBug(bd); syncBugs(bd); persist(); return true; }
   const water = {
     get bucket() { return st.bucket; },
-    refill() { st.bucket = BUCKET_CAPACITY; persist(); },
+    get capacity() { return bucketCapacity(st.bucketUpgrade); },
+    upgradeBucket(key) {
+      const upgrade = BUCKET_UPGRADES[key];
+      if (!upgrade || upgrade.capacity <= this.capacity || !wallet.spend(upgrade.price)) return false;
+      st.bucketUpgrade = key;
+      persist();
+      return true;
+    },
+    refill() { st.bucket = this.capacity; persist(); },
     spend() { if (!useBucketWater()) return false; persist(); return true; },
     get active() { return irrigation.active; },
     get stored() { return tank()?.water || 0; },

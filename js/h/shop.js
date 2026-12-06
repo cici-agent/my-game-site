@@ -3,11 +3,12 @@
 import { christmasDate } from './christmas-calendar.js';
 import * as THREE from 'three';
 import { CROPS } from './garden.js';
-import { IRRIGATORS } from './irrigation.js';
+import { BUCKET_UPGRADES, IRRIGATORS } from './irrigation.js';
 
 // 种子 / 树苗的价格（菜币）
 const SEED_PRICE = { radish: 3, lettuce: 4, carrot: 5, potato: 6, tomato: 10, corn: 12, strawberry: 14, pumpkin: 30, watermelon: 50, apple: 40, orange: 50, peach: 70, cherry: 90 };
 export const SHOP_ITEMS = [
+  ...Object.entries(BUCKET_UPGRADES).map(([key, spec]) => ({ key, price: spec.price, once: true, lv: 1 })),
   ...Object.entries(IRRIGATORS).map(([key, spec]) => ({
     key, price: spec.price, lv: 1, once: true,
     note: `独立购买，送到自家菜园。加满水可自动浇水约 ${spec.days} 个现实日。`,
