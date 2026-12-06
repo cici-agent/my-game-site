@@ -6,9 +6,9 @@ import { createGate } from './planets.js';
 import { glowTex } from './tex.js';
 
 // 每艘飞船有什么武器（防御盾人人都有）
-export const WEAPONS = { rookie: [], thunder: ['bullet'], starry: ['bullet', 'missile'] };
+export const WEAPONS = { rookie: ['bullet'], thunder: ['bullet'], starry: ['bullet', 'missile'] };
 const MODE = { fly: 0, landing: 1, landed: 2, takeoff: 3 };
-const FIRE_CD = .5, FREEZE = 3, INVINCIBLE = 3, SHIELD = 3, SHIELD_CD = 60;
+const FIRE_CD = .5, ROOKIE_BULLET_V = 85, ROOKIE_BULLET_FREEZE = 2.5, FREEZE = 3, INVINCIBLE = 3, SHIELD = 3, SHIELD_CD = 60;
 const BULLET_V = 95, BULLET_LIFE = 1.6, MISSILE_V = 28, MISSILE_TURN = 1.1, MISSILE_LIFE = 5;
 const SHIP_R = 2.6;
 
@@ -117,13 +117,14 @@ export function createUniverseMP(ctx) {
     const kind = ws.includes(me.weapon) ? me.weapon : ws[0];
     me.fireCd = FIRE_CD;
     const f = fwdOf(state.heading);
-    const color = getShipKey() === 'thunder' ? 0xffe066 : 0x3ee8ff;
-    const muzzles = getShipKey() === 'thunder' ? [-2.1, 2.1] : [0];
+    const shipKey = getShipKey();
+    const color = shipKey === 'thunder' ? 0xffe066 : 0x3ee8ff;
+    const muzzles = shipKey === 'thunder' ? [-2.1, 2.1] : [0];
     const side = new THREE.Vector3(f.z, 0, -f.x);
     const shotsOut = kind === 'bullet' ? muzzles : [0];
     shotsOut.forEach(off => {
       const p = ship.position.clone().addScaledVector(f, 3).addScaledVector(side, off);
-      const v = f.clone().multiplyScalar(kind === 'bullet' ? BULLET_V + Math.max(0, state.speed) : MISSILE_V);
+      const v = f.clone().multiplyScalar(kind === 'bullet' ? (shipKey === 'rookie' ? ROOKIE_BULLET_V : BULLET_V) + Math.max(0, state.speed) : MISSILE_V);
       const data = { i: net.me.id + ':' + (++shotN), k: kind, p: [r2(p.x), r2(p.y), r2(p.z)], v: [r2(v.x), r2(v.y), r2(v.z)], tg: kind === 'missile' && target ? target.id : null, o: net.me.id, c: color };
       spawnShot(data); net.send('shot', data);
     });
@@ -191,14 +192,15 @@ export function createUniverseMP(ctx) {
     const blocked = me.t < me.shieldUntil;
     killShot(s, blocked ? 0x9df3ff : 0xbfefff);
     if (blocked) { net.send('hit', { s: s.id, b: 1 }); sfx.chime && sfx.chime([1600, 1200]); return; }
-    me.frozenUntil = me.t + FREEZE; me.invUntil = me.frozenUntil + INVINCIBLE;
+    const shooter = remotes.get(s.owner);
+    const freezeFor = s.kind === 'bullet' && shooter && shooter.key === 'rookie' ? ROOKIE_BULLET_FREEZE : FREEZE;
+    me.frozenUntil = me.t + freezeFor; me.invUntil = me.frozenUntil + INVINCIBLE;
     if (s.kind === 'missile') me.knock.copy(s.vel).setY(0).normalize().multiplyScalar(40);
     state.target = null;
-    net.send('hit', { s: s.id, k: s.kind, by: s.owner });
-    const shooter = remotes.get(s.owner);
-    toast(`❄️ 被${shooter ? ' ' + shooter.name + ' ' : ''}${s.kind === 'missile' ? '的导弹' : '的子弹'}打中，冰冻 3 秒！`);
+    net.send('hit', { s: s.id, k: s.kind, by: s.owner, f: freezeFor });
+    toast(`❄️ 被${shooter ? ' ' + shooter.name + ' ' : ''}${s.kind === 'missile' ? '的导弹' : '的子弹'}打中，冰冻 ${freezeFor} 秒！`);
     sfx.whoosh && sfx.whoosh(.6, false);
-    onFreeze && onFreeze(FREEZE);
+    onFreeze && onFreeze(freezeFor);
   }
 
   // ---------- 网络 ----------
@@ -228,7 +230,7 @@ export function createUniverseMP(ctx) {
     net.on('shot', d => { if (!shots.find(s => s.id === d.i)) spawnShot(d); });
     net.on('hit', (d, p) => {
       const s = shots.find(x => x.id === d.s); if (s) killShot(s, d.b ? 0x9df3ff : 0xbfefff);
-      if (!d.b && d.by === (net.me && net.me.id)) { const r = remotes.get(p.id); toast(`🎯 打中了${r ? ' ' + r.name : ''}！对方冰冻 3 秒`); sfx.chime && sfx.chime([880, 1175, 1568]); }
+      if (!d.b && d.by === (net.me && net.me.id)) { const r = remotes.get(p.id); toast(`🎯 打中了${r ? ' ' + r.name : ''}！对方冰冻 ${d.f || FREEZE} 秒`); sfx.chime && sfx.chime([880, 1175, 1568]); }
     });
     net.on('fx', (d, p) => { const r = remotes.get(p.id); if (r && d.k === 'shield') r.shieldUntil = me.t + SHIELD; });
   }
@@ -273,31 +275,21 @@ export function createUniverseMP(ctx) {
     hudTick();
 
     // 发送自己的位置
-    if (net && net.me) {
-      const mode = MODE[state.mode] ?? 0, flags = (t < me.shieldUntil ? 1 : 0) | (frozen ? 2 : 0) | (t < me.invUntil && !frozen ? 4 : 0);
-      const moving = Math.abs(state.speed) > .5 || state.mode !== 'fly' && state.mode !== 'landed';
-      if (send(performance.now(), moving, mode + ':' + flags)) net.send('st', [r1(ship.position.x), r1(ship.position.y), r1(ship.position.z), r2(state.heading), r2(state.bank), r1(state.speed), mode, flags]);
+    if (net && net.me && state.mode !== 'landed') {
+      const flags = (t < me.frozenUntil ? 2 : 0) | (t < me.shieldUntil ? 4 : 0);
+      send(() => net.send('st', [r1(ship.position.x), r1(ship.position.y), r1(ship.position.z), r1(state.heading), r1(state.bank), r1(state.speed), MODE[state.mode] ?? 0, flags]));
     }
 
-    // 别人的飞船：位置预测 + 平滑
+    // 远程玩家插值 + 标签/特效
+    const show = !!(net && net.me);
     remotes.forEach(r => {
-      if (!r.got) return;
-      const show = r.mode !== MODE.landed && !(r.mode === MODE.landing && r.gateT > .8) && !r.leaving;
-      r.holder.visible = show;
-      r.tgt.addScaledVector(tmp.set(Math.sin(r.h), 0, Math.cos(r.h)), r.s * dt);
-      r.holder.position.lerp(r.tgt, Math.min(1, dt * 6));
-      let dh = r.h - r.holder.rotation.y; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
-      r.holder.rotation.y += dh * Math.min(1, dt * 8); r.holder.rotation.z += (r.b - r.holder.rotation.z) * Math.min(1, dt * 6);
-      const power = Math.min(1.6, Math.abs(r.s) / 28);
-      r.obj.flames.forEach(f => f.scale.setScalar((f.userData.base || 1) * (1 + power * 2.5) + Math.random() * .4));
+      if (r.got) { r.holder.position.lerp(r.tgt, Math.min(1, dt * 8)); r.holder.rotation.y += Math.atan2(Math.sin(r.h - r.holder.rotation.y), Math.cos(r.h - r.holder.rotation.y)) * Math.min(1, dt * 8); }
+      r.holder.visible = show && state.mode !== 'landed' && r.got;
+      r.shield.visible = !!(r.flags & 4); r.ice.visible = !!(r.flags & 2);
       r.obj.update && r.obj.update(t);
-      r.shield.visible = !!(r.flags & 1) || !!(r.shieldUntil && t < r.shieldUntil); if (r.shield.visible) r.shield.userData.w.rotation.y += dt;
-      r.ice.visible = !!(r.flags & 2);
-      if (r.flags & 4) r.obj.group.visible = Math.sin(t * 30) > 0; else r.obj.group.visible = true;
-      // 星门
       if (r.gate && r.gate.visible) {
-        r.gateT += dt; r.gate.userData.spin(dt);
-        if (r.gateKind === 'in') r.gate.scale.setScalar(r.gateT < .5 ? Math.max(.01, r.gateT / .45) : Math.max(.01, 1 - (r.gateT - 1.2) / .4));
+        r.gateT += dt; r.gate.rotation.z += dt * 1.7;
+        if (r.gateKind === 'in') { r.gate.position.lerpVectors(r.holder.position, r.tgt, Math.min(1, r.gateT / .8)); r.gate.scale.setScalar(r.gateT < .5 ? Math.max(.01, r.gateT / .45) : Math.max(.01, 1 - (r.gateT - 1.2) / .4)); }
         else r.gate.scale.setScalar(r.gateT < .6 ? 1 : Math.max(.01, 1 - (r.gateT - .6) / .4));
         if (r.gateT > 1.7) r.gate.visible = false;
       }
