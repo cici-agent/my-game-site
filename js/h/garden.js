@@ -1,3 +1,4 @@
+import { MARKET_FOOD } from './stamina.js';
 import { freshMissions, recordMission } from './missions.js';
 import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 菜园（试玩版：数据先存在浏览器里，以后换成数据库） =====
@@ -90,12 +91,13 @@ export function createBag(cap = 7, stack = 50) {   // 快捷栏一共 9 格：�
   }
   return Object.assign(bag, { count, room, add, take, addAll, tidy });
 }
-const OTHER_ITEMS = { bread: { icon: '🍞', name: '面包' }, christmas_star: { icon: '🌟', name: '圣诞老人送的星光挂饰' }, key: { icon: '🔑', name: '我的钥匙' }, candle: { icon: '🕯️', name: '蜡烛' }, oil: { icon: '🛢️', name: '灯油' }, puppy: { icon: '🐶', name: '小狗' }, bowl: { icon: '🥣', name: '狗盆' }, kennel: { icon: '🛖', name: '狗屋' }, leash: { icon: '⛓️', name: '狗链' }, egg: { icon: '🥚', name: '鸡蛋' }, goldegg: { icon: '🌟', name: '金蛋' }, chickfeed: { icon: '🌾', name: '鸡饲料' }, chick: { icon: '🐣', name: '小鸡' }, knife: { icon: '🔪', name: '菜刀' }, milk: { icon: '🥛', name: '牛奶' }, wool: { icon: '🧶', name: '羊毛' }, beef: { icon: '🥩', name: '生牛肉' }, mutton: { icon: '🍖', name: '生羊肉' }, hay: { icon: '🌿', name: '草料' }, shears: { icon: '✂️', name: '剪刀' }, cowshed: { icon: '🐄', name: '牛棚' }, coopkit: { icon: '🐔', name: '鸡舍' }, pigsty: { icon: '🐷', name: '猪圈' }, pondkit: { icon: '🏞️', name: '鱼塘' }, fry: { icon: '🐟', name: '鱼苗' }, shrimpling: { icon: '🦐', name: '小虾' }, crabling: { icon: '🦀', name: '小螃蟹' }, fishfood: { icon: '🍚', name: '鱼食' }, net: { icon: '🥅', name: '渔网' }, rod: { icon: '🎣', name: '鱼竿' }, fish: { icon: '🐟', name: '生鱼' }, shrimp: { icon: '🦐', name: '生虾' }, crab: { icon: '🦀', name: '生螃蟹' }, goldfish: { icon: '🐠', name: '金色的鱼' }, duckhouse: { icon: '🦆', name: '鸭棚' }, piglet: { icon: '🐖', name: '小猪' }, duckling: { icon: '🐥', name: '小鸭' }, truffle: { icon: '🍄', name: '松露' }, duckegg: { icon: '🥚', name: '鸭蛋' }, pork: { icon: '🥓', name: '生猪肉' }, duckmeat: { icon: '🦆', name: '生鸭肉' },
+const OTHER_ITEMS = { christmas_star: { icon: '🌟', name: '圣诞老人送的星光挂饰' }, key: { icon: '🔑', name: '我的钥匙' }, candle: { icon: '🕯️', name: '蜡烛' }, oil: { icon: '🛢️', name: '灯油' }, puppy: { icon: '🐶', name: '小狗' }, bowl: { icon: '🥣', name: '狗盆' }, kennel: { icon: '🛖', name: '狗屋' }, leash: { icon: '⛓️', name: '狗链' }, egg: { icon: '🥚', name: '鸡蛋' }, goldegg: { icon: '🌟', name: '金蛋' }, chickfeed: { icon: '🌾', name: '鸡饲料' }, chick: { icon: '🐣', name: '小鸡' }, knife: { icon: '🔪', name: '菜刀' }, milk: { icon: '🥛', name: '牛奶' }, wool: { icon: '🧶', name: '羊毛' }, beef: { icon: '🥩', name: '生牛肉' }, mutton: { icon: '🍖', name: '生羊肉' }, hay: { icon: '🌿', name: '草料' }, shears: { icon: '✂️', name: '剪刀' }, cowshed: { icon: '🐄', name: '牛棚' }, coopkit: { icon: '🐔', name: '鸡舍' }, pigsty: { icon: '🐷', name: '猪圈' }, pondkit: { icon: '🏞️', name: '鱼塘' }, fry: { icon: '🐟', name: '鱼苗' }, shrimpling: { icon: '🦐', name: '小虾' }, crabling: { icon: '🦀', name: '小螃蟹' }, fishfood: { icon: '🍚', name: '鱼食' }, net: { icon: '🥅', name: '渔网' }, rod: { icon: '🎣', name: '鱼竿' }, fish: { icon: '🐟', name: '生鱼' }, shrimp: { icon: '🦐', name: '生虾' }, crab: { icon: '🦀', name: '生螃蟹' }, goldfish: { icon: '🐠', name: '金色的鱼' }, duckhouse: { icon: '🦆', name: '鸭棚' }, piglet: { icon: '🐖', name: '小猪' }, duckling: { icon: '🐥', name: '小鸭' }, truffle: { icon: '🍄', name: '松露' }, duckegg: { icon: '🥚', name: '鸭蛋' }, pork: { icon: '🥓', name: '生猪肉' }, duckmeat: { icon: '🦆', name: '生鸭肉' },
   // 做好的菜（用户说：生的要烧熟，熟的回体力多、卖得贵）；烧火用的木头、煤
   steak: { icon: '🥩', name: '香煎牛排' }, lambskewer: { icon: '🍢', name: '烤羊肉串' }, roastpork: { icon: '🥘', name: '红烧肉' }, roastchicken: { icon: '🍗', name: '烤鸡腿' }, roastduck: { icon: '🦆', name: '烤鸭' },
   grilledfish: { icon: '🐟', name: '烤鱼' }, cookedshrimp: { icon: '🍤', name: '炸虾' }, steamedcrab: { icon: '🦀', name: '清蒸螃蟹' }, friedegg: { icon: '🍳', name: '煎蛋' }, boiledduckegg: { icon: '🥚', name: '咸鸭蛋' },
   bakedpotato: { icon: '🍠', name: '烤土豆' }, roastcorn: { icon: '🌽', name: '烤玉米' }, wood: { icon: '🪵', name: '木头' }, coal: { icon: '⚫', name: '煤' }, sheeppen: { icon: '🐑', name: '羊圈' }, calf: { icon: '🐮', name: '小牛' }, lamb: { icon: '🐏', name: '小羊' }, chicken_meat: { icon: '🍗', name: '生鸡肉' }, dogfood: { icon: '🦴', name: '狗粮' }, frisbee: { icon: '🥏', name: '飞盘' }, spray: { icon: '🧴', name: '杀虫剂' }, birdseed: { icon: '🌻', name: '鸟食' }, cage: { icon: '🧺', name: '鸟笼' }, cagebird: { icon: '🐦', name: '笼子里的小鸟' }, birdhouse: { icon: '🏡', name: '鸟屋' }, birdegg: { icon: '🪺', name: '鸟蛋' }, bugnet: { icon: '🥍', name: '蝴蝶网' }, butterfly: { icon: '🦋', name: '蝴蝶' }, rope: { icon: '🪢', name: '牵绳' } };
 export const itemInfo = key => {
+  if (Object.hasOwn(MARKET_FOOD, key)) return MARKET_FOOD[key];
   if (Object.hasOwn(IRRIGATORS, key)) return { icon: '🚿', name: IRRIGATORS[key].name };
   if (Object.hasOwn(OTHER_ITEMS, key)) return OTHER_ITEMS[key];
   if (key.startsWith('seed_') && Object.hasOwn(CROPS, key.slice(5))) { const c = CROPS[key.slice(5)]; return { icon: '🌱', sub: c.icon, name: c.kind === 'tree' ? c.tree + '苗' : c.name + '种子', seed: true }; }
@@ -728,8 +730,8 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   }
   const fmt = sec => sec < 60 ? Math.ceil(sec) + ' 秒' : sec < 3600 ? Math.ceil(sec / 60) + ' 分钟' : (sec / 3600).toFixed(1) + ' 小时';
 
-  function missionAction(event, bed, crop, amount) {
-    if (!missions || !recordMission(missions, event, { bed: bed.i, crop, amount })) return;
+  function missionAction(event, bed = null, crop, amount) {
+    if (!missions || !recordMission(missions, event, { bed: bed?.i, crop, amount })) return;
     if (event === 'water' && missions.completed === 2 && !missions.introPest) {
       const outdoor = beds.slice(0, LEVELS[st.level]);
       if (!outdoor.some(b => b.st.bugs > 0)) {
@@ -778,7 +780,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       const pr = C.picks || [1, 1];
       Object.assign(b, { crop: seedKey, g: 0, phase: 'grow', plants: capacity, picks: 0, eat: 0, bugP: .4 + rnd() * .2, maxPicks: pr[0] + Math.floor(rnd() * (pr[1] - pr[0] + 1)) });
       rebuildPlants(bd); burst(bd, seedMat, 14, .6);
-      missionAction('plant', bd, seedKey);
+      if (C.kind !== 'tree') missionAction('plant', bd, seedKey);
       return { msg: `🌱 种下了${C.kind === 'tree' ? '一棵' + C.tree : ` ${capacity} 棵${C.name}`}${b.moist < .05 ? '，记得浇水哦' : ''}` };
     }
     if (a.kind === 'clear') { Object.assign(b, { crop: null, g: 0, phase: 'grow', plants: capacity, picks: 0, eat: 0 }); rebuildPlants(bd); return { msg: '🧹 枯苗拔掉了，可以种新的了' }; }
@@ -945,7 +947,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       return result.poured;
     },
   };
-  return { missions, playerGifts: st.playerGifts, setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
+  return { missions, recordActivity: (event, amount) => missionAction(event, null, null, amount), playerGifts: st.playerGifts, setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
     get fenceLv() { return st.fenceLv || 1; }, fencePrice: { 2: 100, 3: 300 }, fenceName: '菜园的栅栏',
     nearFence(p) { if (!rect) return false; const [lx, lz] = toLocal(p.x, p.z); return nearSegs(lx, lz, fenceEdges); },
     upgradeFence() { const l = (st.fenceLv || 1) + 1; if (!PEN_FENCE[l]) return false; st.fenceLv = l; persist(); fenceG.scale.y = PEN_FENCE[l].k; if (gate) gate.setHeight(PEN_FENCE[l].k); return true; }, get level() { return st.level; }, get speed() { return st.speed; } };

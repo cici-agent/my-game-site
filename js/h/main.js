@@ -1,5 +1,5 @@
 import { createPlayerGifts } from './player-gifts.js';
-import { MISSIONS, restoreMissions } from './missions.js';
+import { MISSIONS, restoreMissions, missionFarmReward } from './missions.js';
 import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园：大致布局（中心广场 + 小路 + 空地块 + 花草树木），还没有房子 =====
 import { createChristmas } from './christmas.js';
@@ -488,7 +488,10 @@ function nearTank() {
 function waterAction() {
   if (selItem() !== 'can') return false;
   if (byStream(player.pos.x, player.pos.z, 1.5) && player.pos.y < 1.5) {
-    garden.water.refill(); renderBag(); toast('🪣 从小溪装满了水'); return true;
+    const neededWater = garden.water.bucket < garden.water.capacity;
+    garden.water.refill();
+    if (neededWater) garden.recordActivity('refill');
+    renderBag(); toast('🪣 从小溪装满了水'); return true;
   }
   if (!nearTank()) return false;
   const amount = garden.water.pour();
@@ -1284,7 +1287,8 @@ function renderMissions() {
     const row = document.createElement('li');
     const status = index < claimedMissions ? '已领奖' : index < progress.completed ? '已完成'
       : index === progress.completed ? `${progress.count}/${task.target}` : '待解锁';
-    row.textContent = `${task.title} · ${status} · ${task.reward} 金币`;
+    const reward = task.farmCoins ? `${task.reward} 金币 + ${task.farmCoins} 菜币` : `${task.reward} 金币`;
+    row.textContent = `${task.epic ? '史诗 · ' : ''}${task.title} · ${status} · ${reward}`;
     if (index === progress.completed) row.classList.add('active');
     return row;
   }));
@@ -1294,8 +1298,12 @@ function renderMissions() {
 function applyMissionClaims(count) {
   if (!Number.isInteger(count) || count < 0 || count > MISSIONS.length) return;
   claimedMissions = Math.max(claimedMissions, count);
-  if (restoreMissions(garden.missions, claimedMissions)) garden.saveVisit();
+  const restored = restoreMissions(garden.missions, claimedMissions);
+  const farmCoins = missionFarmReward(garden.missions, claimedMissions);
+  if (farmCoins) { garden.wallet.add(farmCoins); renderMoney(); }
+  else if (restored) garden.saveVisit();
   renderMissions();
+  return farmCoins;
 }
 async function loadMissionClaims() {
   if (!net.ok || !garden.missions) return;
@@ -1323,8 +1331,9 @@ $('missionClaim').onclick = async () => {
   try {
     const { data, error } = await getSupabase().rpc('claim_homestead_mission_reward', { mission });
     if (error || !data || data.claimed < mission) throw new Error('claim_failed');
-    applyMissionClaims(data.claimed);
-    $('missionStatus').textContent = data.coins ? `已领取 ${data.coins} 枚网站金币。` : '这项任务的金币已经到账。';
+    const farmCoins = applyMissionClaims(data.claimed);
+    const rewards = [data.coins && `${data.coins} 枚网站金币`, farmCoins && `${farmCoins} 菜币`].filter(Boolean);
+    $('missionStatus').textContent = rewards.length ? '已领取 ' + rewards.join('和') + '。' : '这项任务的奖励已经到账。';
   } catch {
     $('missionStatus').textContent = '暂时没领到金币，请稍后重试。';
   } finally {
@@ -1627,7 +1636,9 @@ function fishAction(source = 'pond') {
   let r = Math.random() * tot, pick = null; for (const k in kinds) { r -= W[k] * kinds[k]; if (r <= 0) { pick = k; break; } }
   fishing = null; const item = pick && (stream ? CRITTER[pick].item : pond.catchKind(pick));
   if (!item) { toast('🎣 跑掉了……'); return true; }
-  if (!garden.bag.add(item, 1)) garden.chest.add(item, 1); toast(`🎣 钓到一只${itemInfo(item).name}！${item === 'goldfish' ? ' ✨' : ''}`); stamina.use('work'); return true;
+  if (!garden.bag.add(item, 1) && !garden.chest.add(item, 1)) { toast('🎒 背包和箱子都满了。'); return true; }
+  garden.recordActivity('catch');
+  toast(`🎣 钓到一只${itemInfo(item).name}！${item === 'goldfish' ? ' ✨' : ''}`); stamina.use('work'); return true;
 }
 function updateFishing(dt) {
   const on = !!fishing && selItem() === 'rod' && Math.hypot(player.pos.x - fishing.at.x, player.pos.z - fishing.at.z) < 2.5
@@ -1662,6 +1673,7 @@ function streamAction(item) {
     toast('🎒 背包和箱子都满了。'); return true;
   }
   nextNetCatch = performance.now() + 3000;
+  garden.recordActivity('catch');
   garden.saveVisit();
   stamina.use('work');
   toast(`🥅 捞到一只${itemInfo(itemKey).name}！`);
@@ -1687,7 +1699,7 @@ function pondAction() {
   if (!pond.nearEdge(player.pos)) return false;
   if (it === 'glove') return tryDemolish('pond', pond.name, pond.count, () => pond.demolish());
   if (it === 'rod') return fishAction();
-  if (it === 'net') { if (!inWater) { toast('🥅 渔网要走进水里才能用；在岸上用鱼竿钓'); return true; } const k = pond.catchOne(); if (!k) { toast('🥅 还没有长大的'); return true; } if (!garden.bag.add(k, 1)) garden.chest.add(k, 1); toast(`🥅 捞到一只${itemInfo(k).name}！${k === 'goldfish' ? ' ✨' : ''}`); stamina.use('work'); return true; }
+  if (it === 'net') { if (!inWater) { toast('🥅 渔网要走进水里才能用；在岸上用鱼竿钓'); return true; } const k = pond.catchOne(); if (!k) { toast('🥅 还没有长大的'); return true; } if (garden.bag.add(k, 1) || garden.chest.add(k, 1)) garden.recordActivity('catch'); else { toast('🎒 背包和箱子都满了。'); return true; } toast(`🥅 捞到一只${itemInfo(k).name}！${k === 'goldfish' ? ' ✨' : ''}`); stamina.use('work'); return true; }
   if (it === 'fishfood') { if (!pond.addFood()) { toast('🍚 鱼食够多了'); return true; } garden.bag.take('fishfood'); toast(`🍚 撒了一把鱼食（${pond.food} / ${pond.FOOD_MAX}）`); return true; }
   const nx = pond.next(); if (!nx) return false;
   if (!garden.wallet.spend(nx.up)) { toast(`菜币不够：要 ${nx.up}`); return true; }
@@ -2215,7 +2227,7 @@ $('shopList').addEventListener('click', e => {
     garden.bag.add(it.key, n); toast(`买到 ${n} 个${itemInfo(it.key).name}，花了 ${cost} 菜币`);
   } else {
     const k = b.dataset.k, n = +b.dataset.n;
-    if (garden.bag.take(k, n) && (k !== 'cagebird' || (birds.soldCaged(n), true))) { garden.wallet.add(sellPrice(k) * n); toast(`卖掉 ${n} 个${itemInfo(k).name}，得到 ${sellPrice(k) * n} 菜币`); }
+    if (garden.bag.take(k, n) && (k !== 'cagebird' || (birds.soldCaged(n), true))) { const proceeds = sellPrice(k) * n; garden.wallet.add(proceeds); if (Object.hasOwn(CROPS, k) && CROPS[k].kind !== 'tree') garden.recordActivity('sell', proceeds); toast(`卖掉 ${n} 个${itemInfo(k).name}，得到 ${proceeds} 菜币`); }
   }
   renderShop(); renderBag(); renderMoney();
 });

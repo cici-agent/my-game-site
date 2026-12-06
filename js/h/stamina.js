@@ -8,7 +8,16 @@ const DRAIN = { awake: .02, walk: .03, run: .1, jump: .4, work: .6 };   // 醒�
 export const BED_RATE = { bedStraw: .06, bedWood: .09, bedSoft: .12, bedDouble: .16, bedCanopy: .2 };   // 睡觉每秒回多少
 // 吃东西回多少体力
 // 生的回得少（用户说：烧熟了回得多）
-export const FOOD = { bread: 18, steak: 32, lambskewer: 28, roastpork: 30, roastchicken: 24, roastduck: 26, grilledfish: 20, cookedshrimp: 14, steamedcrab: 18, friedegg: 16, boiledduckegg: 16, bakedpotato: 16, roastcorn: 18,
+export const MARKET_FOOD = {
+  bread: { name: '面包', icon: '🍞', price: 6, stamina: 18 },
+  bakedpotato: { name: '烤土豆', icon: '🥔', price: 5, stamina: 16 },
+  yogurt: { name: '酸奶', icon: '🥛', price: 5, stamina: 14 },
+  fruit_salad: { name: '水果沙拉', icon: '🥗', price: 8, stamina: 21 },
+  vegetable_soup: { name: '蔬菜汤', icon: '🥣', price: 10, stamina: 25 },
+  apple_pie: { name: '苹果派', icon: '🥧', price: 12, stamina: 28 },
+  sandwich: { name: '三明治', icon: '🥪', price: 14, stamina: 32 },
+};
+export const FOOD = { ...Object.fromEntries(Object.entries(MARKET_FOOD).map(([key, food]) => [key, food.stamina])), steak: 32, lambskewer: 28, roastpork: 30, roastchicken: 24, roastduck: 26, grilledfish: 20, cookedshrimp: 14, steamedcrab: 18, friedegg: 16, boiledduckegg: 16, roastcorn: 18,
   birdegg: 3, fish: 4, shrimp: 3, crab: 4, pork: 7, duckmeat: 6, duckegg: 6, beef: 8, mutton: 7, milk: 12, chicken_meat: 5, egg: 5, radish: 4, lettuce: 5, carrot: 6, potato: 8, tomato: 7, corn: 9, strawberry: 6, pumpkin: 20, watermelon: 25, apple: 8, orange: 8, peach: 10, cherry: 6 };
 
 export function createStamina({ save = true } = {}) {
