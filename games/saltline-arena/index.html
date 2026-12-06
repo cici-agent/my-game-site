@@ -7075,6 +7075,16 @@ window.createArenaWorld = function createArenaWorld(game, initial) {
       }
     }
     bakeGuard(body);
+    if(type==='hound'){
+      const shapes=node.children.map(piece=>{
+        piece.updateMatrix();
+        return piece.children[0].geometry.clone().applyMatrix4(piece.matrix);
+      });
+      const simplified=Ii(shapes);assets.add(simplified);
+      for(const g of shapes)if(g!==simplified)g.dispose();
+      const distant=part(node,simplified,materials.get('guard-hull'));distant.castShadow=false;
+      distant.name='distant';distant.visible=false;
+    }
     guardTemplates.set(key,node);return node;
   }
   let stunTag;
@@ -7085,7 +7095,7 @@ window.createArenaWorld = function createArenaWorld(game, initial) {
     const marker=new T.Sprite(stunTag.material);marker.scale.copy(stunTag.scale);
     marker.position.y=row.type==='gull'?.49:1.13;marker.visible=false;node.add(marker);
     root.add(node);
-    return {node,body:node.children[0],legs:node.children.filter(part=>part.name==='leg'),marker,phase:0};
+    return {node,body:node.children[0],legs:node.children.filter(part=>part.name==='leg'),distant:node.getObjectByName('distant'),marker,phase:0};
   }
   function removeActor(actor){root.remove(actor.node);}
   function updateActor(row,kind,dt,serverNow) {
@@ -7110,7 +7120,11 @@ window.createArenaWorld = function createArenaWorld(game, initial) {
       actor.body.position.y=Math.abs(step)*.035;actor.head.rotation.x=row.pitch*.50;
       actor.arms.rotation.x=row.pitch*.73;actor.weapon.scale.z=row.equipped==='pistol'?.6:row.equipped==='precision'?1.38:1;
     }else{
-      const nearby=game.camera.position.distanceToSquared(dest)<22*22;
+      const nearby=game.camera.position.distanceToSquared(dest)<13*13;
+      if(actor.distant){
+        actor.distant.visible=!nearby;actor.body.visible=nearby;
+        for(const leg of actor.legs)leg.visible=nearby;
+      }
       actor.marker.visible=stunned&&nearby;
       if(row.type==='gull'){
         actor.body.rotation.z=stunned?.21:nearby?.040*Math.sin(actor.phase*.21):0;
