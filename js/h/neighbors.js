@@ -2,6 +2,8 @@
 // 数据库（Supabase）三张表：homestead_plots 谁住哪块空地；homestead_state 每个人菜园的样子；homestead_events 偷菜 / 帮忙的消息
 import * as THREE from 'three';
 import { createGarden, chooseSide, plotToWorld } from './garden.js';
+import { buildKennel, kennelSite, KENNEL } from './kennel.js';
+import { createGate } from './gate.js';
 import { buildDog } from './dog.js';
 import { createHouse } from './house.js';
 import { createCoop } from './coop.js';
@@ -97,10 +99,31 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
     const m = buildDog(); scene.add(m.root);
     return { m, name: dogName || '看家狗', home: new THREE.Vector3(x, 0, z), pos: new THREE.Vector3(x, 0, z), mode: 'sit', bites: 0, cd: 0, face: 0, t: Math.random() * 9 };
   }
+  function syncKennel(home, state) {
+    const level = Number(state?.kennel?.level);
+    const name = typeof state?.name === 'string' ? state.name : '';
+    if (home.kennel && (home.kennel.level !== level || home.kennel.name !== name)) {
+      home.g.remove(home.kennel.group);
+      home.kennel = null;
+    }
+    if (!Object.hasOwn(KENNEL, level)) return;
+    if (!home.kennel) {
+      const site = kennelSite(home.plot, home.side);
+      const model = buildKennel(level, name);
+      model.group.position.set(site.x, 0, site.z);
+      model.group.rotation.y = site.face;
+      home.g.add(model.group);
+      const gate = model.yard ? createGate({ parent: model.group, x: 0, z: model.yard.segs[0][1], width: 1.3, height: .55 }) : null;
+      home.kennel = { ...model, level, name, site, gate };
+    }
+    home.kennel.resting = state.kennel.resting === true;
+    home.kennel.gate?.applyState({ open: state.kennel.gateOpen === true });
+  }
   function vacate(e) {   // 主人走了：变回没人住的样子
     e.garden.dispose(); e.garden = createGarden({ scene: e.g, plot: e.plot, side: e.side, daylight, remote: EMPTY() });
     if (e.sign) scene.remove(e.sign); if (e.guard) scene.remove(e.guard.m.root); e.sign = e.guard = null;
     e.house.syncPublic(null);
+    syncKennel(e, null);
     homes.delete(e.uid); e.uid = null; e.name = ''; e.stamp = null; e.visitorRevision = null;
   }
   function syncHouse(home, state) {
@@ -119,14 +142,17 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
       seen.add(r.user_id);
       if (e.uid && e.uid !== r.user_id) vacate(e);
       if (e.uid === r.user_id && e.stamp && r.updated_at < e.stamp) continue;
+      const latest = others.get(r.user_id);
+      const dog = latest?.plot === r.plot_index && performance.now() - latest.last < 6000 ? latest.dog ?? r.dog : r.dog;
+      syncKennel(e, dog);
       if (r.garden?.house) syncHouse(e, r.garden.house);
       if (r.garden?.gate) e.garden.applyRemoteGate(r.garden.gate);
       if (e.uid === r.user_id && (e.stamp === r.updated_at || (hold.get(r.user_id) || 0) > Date.now())) { e.name = r.name || e.name; continue; }
       e.garden.syncRemote(r.garden);
       e.name = r.name || '邻居'; e.uid = r.user_id; e.stamp = r.updated_at;
       if (!e.sign) { const [sx, sz] = plotToWorld(e.plot, 0, e.plot.size / 2 + 2.5); e.sign = label(`🏡 ${e.name}的家`); e.sign.position.set(sx, 3.2, sz); scene.add(e.sign); }
-      if (r.dog && r.dog.has && !e.guard) { const [gx, gz] = e.garden.gateWorld(); e.guard = makeGuard(r.dog.name, gx, gz); }
-      if (e.guard && !(r.dog && r.dog.has)) { scene.remove(e.guard.m.root); e.guard = null; }
+      if (dog?.has && !e.guard) { const [gx, gz] = e.garden.gateWorld(); e.guard = makeGuard(dog.name, gx, gz); }
+      if (e.guard && !dog?.has) { scene.remove(e.guard.m.root); e.guard = null; }
       homes.set(r.user_id, e);
     }
     [...homes.values()].forEach(e => { if (!seen.has(e.uid)) vacate(e); });
@@ -138,16 +164,18 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
     if (home?.idx === p.plot && home) {
       if (p.house) syncHouse(home, p.house);
       if (p.gardenGate) home.garden.applyRemoteGate(p.gardenGate);
+      if (p.dog !== undefined) syncKennel(home, p.dog);
     }
     let o = others.get(p.id);
     if (!o) { const av = buildAvatar('farmer'); scene.add(av.root); const tag = label(p.name || '玩家', '#2f4f8f'); tag.position.y = 2.6; av.root.add(tag); o = { av, tag, to: new THREE.Vector3(p.x, p.y || 0, p.z), face: p.face || 0, last: 0 }; av.root.position.copy(o.to); others.set(p.id, o); }
-    o.name = p.name || '玩家';
+    o.name = p.name || '玩家'; o.dog = p.dog;
     o.to.set(p.x, p.y || 0, p.z); o.face = p.face || 0; o.last = performance.now(); o.plot = p.plot;
   }
   function update(dt, player) {
     lots.forEach(e => {
       if (!e) return; const d = Math.hypot(player.pos.x - e.plot.x, player.pos.z - e.plot.z);
       e.g.visible = d < 190; if (d > e.plot.size + 60) return;
+      e.kennel?.gate?.update(dt);
       e.garden.update(dt); e.coop.update(dt); if (e.pond) e.pond.update(dt); try { e.house.update(dt, player.pos, false); } catch (err) {}
     });
     homes.forEach(h => {
@@ -155,6 +183,26 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
       g.t += dt; g.cd -= dt;
       const dp = Math.hypot(player.pos.x - g.pos.x, player.pos.z - g.pos.z), farFromHome = Math.hypot(player.pos.x - g.home.x, player.pos.z - g.home.z) > DOG_RANGE;
       let tx = null, tz = null, sp = 0;
+      const kennel = h.kennel;
+      if (kennel?.resting && g.mode === 'sit') {
+        g.wasResting = true;
+        const { x, z, face } = kennel.site;
+        const distance = Math.hypot(x - g.pos.x, z - g.pos.z);
+        const step = Math.min(distance, 6 * dt);
+        if (distance > .05) {
+          g.pos.x += (x - g.pos.x) * step / distance;
+          g.pos.z += (z - g.pos.z) * step / distance;
+        }
+        g.face = distance > .1 ? Math.atan2(x - g.pos.x, z - g.pos.z) : face;
+        g.m.root.position.copy(g.pos);
+        g.m.root.rotation.y = g.face;
+        g.m.ears.forEach(ear => { ear.rotation.x = 0; });
+        g.m.legs.forEach((leg, i) => { leg.rotation.x = distance > .1 ? Math.sin(g.t * 14 + i * Math.PI / 2) * .5 : (i < 2 ? -.9 : .9); });
+        g.m.body.position.y = distance > .1 ? 0 : -.15;
+        return;
+      }
+      g.m.body.position.y = 0;
+      if (g.wasResting) { if (g.mode === 'sit') g.mode = 'back'; g.wasResting = false; }
       if (g.mode === 'chase') {
         if (farFromHome) { g.mode = 'back'; g.bites = 0; }
         else { tx = player.pos.x; tz = player.pos.z; sp = 8.5; if (dp < 1.1 && g.cd <= 0) { g.cd = 1.4; g.bites++; onBite(g, h); } }

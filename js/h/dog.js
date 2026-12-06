@@ -86,7 +86,7 @@ function emoteSprite() {
   return sp;
 }
 
-export function createDog({ scene, isNight = () => false, groundAt = () => 0, collide = () => {}, guardSpot = () => null, homeCenter = () => null, homeR = 38, notify = () => {}, canVisit = () => true, water = null, lesson = null, onFrisbeeBack = () => {} }) {
+export function createDog({ scene, isNight = () => false, groundAt = () => 0, collide = () => {}, guardSpot = () => null, homeCenter = () => null, homeR = 38, kennelHome = null, notify = () => {}, canVisit = () => true, water = null, lesson = null, onFrisbeeBack = () => {} }) {
   let st = null;
   try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   st ||= { has: false };
@@ -94,6 +94,11 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
   st.skills ??= {};
   st.lost ??= [];
   const save = () => { if (placed && st.has) st.location = { x: pos.x, y: pos.y, z: pos.z }; st.t = lastFrame; try { homesteadStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+  if (st.kennel && kennelHome && (st.kennel.x !== kennelHome.x || st.kennel.z !== kennelHome.z || st.kennel.face !== kennelHome.face)) {
+    Object.assign(st.kennel, kennelHome);
+    if (st.chain?.k) st.chain = null;
+    save();
+  }
   // 离线这段时间：肚子饿了会自己去吃狗盆里的
   if (st.has) {
     const upgrading = !st.care;
@@ -698,7 +703,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
     adopt, update, rename(n) { st.name = n; save(); say('❤️', 2); showKennel(); },
     get kennel() { return st.kennel; }, KENNEL,
     nearKennel(p) { if (!st.kennel) return false; const [fx, fz] = kToWorld(0, KENNEL[st.kennel.lv].D + .6); return Math.hypot(p.x - fx, p.z - fz) < 1.6 || dist2(p, st.kennel) < 1.9; },
-    placeKennel(x, z, f, lv) { st.kennel = { x, z, face: f, lv: lv || (st.kennel ? st.kennel.lv : 1) }; if (st.chain && st.chain.k) { const [cx, cz] = kToWorld(0, KENNEL[st.kennel.lv].D + .35); st.chain = { x: cx, z: cz, k: true }; } save(); showKennel(); if (mode === 'sleep' || mode === 'toBed') mode = 'idle'; },
+    placeKennel(x, z, f, lv) { st.kennel = { ...(kennelHome || { x, z, face: f }), lv: lv || (st.kennel ? st.kennel.lv : 1) }; if (st.chain && st.chain.k) { const [cx, cz] = kToWorld(0, KENNEL[st.kennel.lv].D + .35); st.chain = { x: cx, z: cz, k: true }; } save(); showKennel(); if (mode === 'sleep' || mode === 'toBed') mode = 'idle'; },
     takeKennel() { if (!st.kennel) return 0; if (st.chain && st.chain.k) st.chain = null; const lv = st.kennel.lv; st.kennel = null; save(); showKennel(); if (mode === 'sleep' || mode === 'toBed') mode = 'idle'; return lv; },
     setKennelLevel(lv) { if (!st.kennel) return false; st.kennel.lv = lv; save(); showKennel(); return true; },
     // 狗狗乐园院子的小栅栏：人和狗都走不过去，但能跳过去（用户说的）
@@ -768,7 +773,7 @@ export function createDog({ scene, isNight = () => false, groundAt = () => 0, co
       save();
       return true;
     },
-    debug: { pose(f, m, t = 999) { face = f; mode = m; timer = t; }, setFull(v) { st.full = v; save(); }, setLoyal(v) { st.loyal = v; save(); }, reset() { st = { has: false, skills: {}, lost: st.lost }; placed = false; save(); D.root.visible = false; frisState = null; fris.visible = false; showBowl(); } },
+    debug: { pose(f, m, t = 999) { face = f; mode = m; timer = t; }, setFull(v) { st.full = v; save(); }, setLoyal(v) { st.loyal = v; save(); }, reset() { st = { has: false, skills: {}, lost: st.lost }; placed = false; save(); D.root.visible = false; frisState = null; fris.visible = false; showBowl(); showKennel(); } },
     save,
   };
   showBowl(); showKennel();

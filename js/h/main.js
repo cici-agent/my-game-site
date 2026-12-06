@@ -17,6 +17,7 @@ import { CLASS_PRICE, classDay } from './dog-school.js';
 import { WEATHER, createWeather } from './weather.js';
 import { villageWalk } from './dog-walk.js';
 import { commands, MASTERY } from './dog-play.js';
+import { kennelSite } from './kennel.js';
 import { createDog } from './dog.js';
 import { createCoop, inCoop, COOP } from './coop.js';
 import { createPond, inPond, CRITTER } from './pond.js';
@@ -496,7 +497,8 @@ function waterAction() {
 }
 const stamina = createStamina();
 // 🐶 宠物狗（用户定的：要非常可爱呆萌；饿了自己去狗盆吃；不饿自己玩；忠诚度高帮你看菜园）
-const dog = createDog({ scene, isNight: () => darkness() > .55, groundAt: p => Math.max(bridgeHeight(p), house.groundAt(p)), collide: p => { house.collide(p, .35); garden.collide(p, .35); plotFenceCollide(p, .35); dog.collideYard(p, .3); },
+const KENNEL_SITE = kennelSite(homePlot, gardenSide);
+const dog = createDog({ scene, kennelHome: KENNEL_SITE, isNight: () => darkness() > .55, groundAt: p => Math.max(bridgeHeight(p), house.groundAt(p)), collide: p => { house.collide(p, .35); garden.collide(p, .35); plotFenceCollide(p, .35); dog.collideYard(p, .3); },
   water: { depth: riverDepthAt, side: streamSide, bank: nearestBank, bridges: bridgeHeight.paths },
   lesson: { get points() { return petStore.swimCourse; }, inPool: p => petStore.inPracticePool(p) },
   guardSpot: () => { const [x, z] = garden.gateWorld(); return { x, z }; }, homeCenter: () => ({ x: homePlot.x, z: homePlot.z }), homeR: homePlot.size * .72,
@@ -553,9 +555,8 @@ const bfly = createButterflies({ scene, plot: homePlot, garden, habitat: wildlif
 const KIT_OF = { cow: 'cowshed', sheep: 'sheeppen', pig: 'pigsty', duck: 'duckhouse' };
 const PRODUCT = { cow: ['milk', '挤牛奶', '瓶牛奶'], sheep: ['wool', '剪羊毛', '团羊毛'], pig: ['truffle', '捡松露', '个松露'], duck: ['duckegg', '捡鸭蛋', '个鸭蛋'] };
 const MEAT_NAME = { beef: '牛肉', mutton: '羊肉', pork: '猪肉', duckmeat: '鸭肉' };
-// 空地变大了（地图换了）：以前自己放在地上的狗盆、狗屋、拴狗的木桩都收回背包，重新放一次（只做一次）
+// 旧地图的狗盆和木桩收回背包，狗屋由当前地块重新定位。
 try { if (homesteadStorage.getItem('xcn_layout_v') !== '2') {
-  if (dog.kennel) { const lv = dog.takeKennel(); if (!garden.bag.add('kennel', 1)) garden.chest.add('kennel', 1); homesteadStorage.setItem('xcn_kennel_bag_lv', String(lv)); }
   if (dog.bowl) { const n = dog.takeBowl(); if (!garden.bag.add('bowl', 1)) garden.chest.add('bowl', 1); if (n) garden.chest.add('dogfood', n); }
   if (dog.chained) { dog.untie(); if (!garden.bag.add('leash', 1)) garden.chest.add('leash', 1); }
   homesteadStorage.setItem('xcn_layout_v', '2'); } } catch (e) {}
@@ -1199,11 +1200,21 @@ async function readInbox() {
   publishMe();
 }
 let pendingPublication = Promise.resolve();
+function publicDog() {
+  const kennel = dog.kennel;
+  return {
+    has: dog.has, name: dog.name, loyal: dog.loyal,
+    kennel: kennel ? {
+      level: kennel.lv, gateOpen: dog.yardGate?.open === true,
+      resting: dog.mode === 'sleep' && Math.hypot(dog.pos.x - kennel.x, dog.pos.z - kennel.z) < 1.3,
+    } : null,
+  };
+}
 function publishMe() {
   if (!net.ok) return;
   pendingPublication = pendingPublication.then(() => net.publish(homeIdx,
     { ...garden.snapshot(), house: house.snapshot() },
-    dog.has ? { has: true, name: dog.name, loyal: dog.loyal } : { has: false }));
+    publicDog()));
   return pendingPublication;
 }
 let pullingNeighbors = false;
@@ -1319,7 +1330,7 @@ if (net.ok) {
   if (metMayor && assignments && !mine) net.claim(homeIdx).then(ok => { if (ok) publishMe(); });
   pullNeighbors(); readInbox();
   setInterval(pullNeighbors, 20000); setInterval(readInbox, 10000); setInterval(() => { if (metMayor) publishMe(); }, 20000);
-  setInterval(() => live.send({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), face: +player.face.toFixed(2), plot: homeIdx, house: metMayor ? house.snapshot() : undefined, gardenGate: metMayor ? garden.gate.snapshot() : undefined }), 400);
+  setInterval(() => live.send({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), face: +player.face.toFixed(2), plot: homeIdx, house: metMayor ? house.snapshot() : undefined, gardenGate: metMayor ? garden.gate.snapshot() : undefined, dog: metMayor ? publicDog() : undefined }), 400);
   document.addEventListener('visibilitychange', () => { if (document.hidden && metMayor) publishMe(); });
 }
 
@@ -1606,7 +1617,6 @@ function pondAction() {
 let kennelLvInBag = +(homesteadStorage.getItem('xcn_kennel_bag_lv') || 0);   // 收进背包的狗屋记住等级
 let demolishT = 0;
 // 狗屋的地方（用户说：每个动物的房子都有自己特定的场地，要走到那里才能放）：空地前面靠菜园那边
-const KENNEL_SITE = (() => { const [x, z] = plotToWorld(homePlot, gardenSide * 14, 12), [cx, cz] = plotToWorld(homePlot, 0, -3); return { x, z, face: Math.atan2(cx - x, cz - z) }; })();
 const kennelSiteMark = (() => { const g = new THREE.Group(); g.position.set(KENNEL_SITE.x, 0, KENNEL_SITE.z); g.rotation.y = KENNEL_SITE.face; scene.add(g);
   const om = mat(0xc9a66b); for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) { const d = new THREE.Mesh(new THREE.BoxGeometry(.7, .04, .12), om); const a = i * Math.PI / 2; d.position.set(Math.cos(a) * 1.6 + Math.sin(a) * (k - 1) * 1.1, .02, -Math.sin(a) * 1.6 + Math.cos(a) * (k - 1) * 1.1); d.rotation.y = a + Math.PI / 2; g.add(d); }
   const post = new THREE.Mesh(new THREE.BoxGeometry(.08, 1.1, .08), mat(0x9a6a3c)); post.position.set(1.9, .55, 1.9); g.add(post);
@@ -1665,13 +1675,13 @@ function dogAction() {
     garden.saveVisit(); renderBag(); stamina.use('work', .5); return true;
   }
   if (it === 'bowl') { const [x, z] = frontOf(); const had = !!dog.bowl; if (!had) garden.bag.take('bowl'); dog.placeBowl(x, z); toast(had ? '🥣 狗盆挪到这里了' : '🥣 狗盆放好了：选中狗粮按 E 往里加'); return true; }   // 已经放了一个：直接挪过来
-  if (it === 'kennel') { if (dog.kennel) { toast('🛖 你已经放了一个狗屋（放好就不能再挪了）'); return true; } if (!nearKennelSite(player.pos)) { toast('🛖 狗屋只能放在“狗屋的地方”：空地前面靠菜园那边的小木牌'); return true; } garden.bag.take('kennel'); dog.placeKennel(KENNEL_SITE.x, KENNEL_SITE.z, KENNEL_SITE.face, kennelLvInBag || 1); kennelLvInBag = 0; try { homesteadStorage.setItem('xcn_kennel_bag_lv', '0'); } catch (e) {} toast('🛖 狗屋放好了（不能再挪了）：晚上狗会回来睡觉'); return true; }
+  if (it === 'kennel') { if (dog.kennel) { toast('🛖 你已经放了一个狗屋（放好就不能再挪了）'); return true; } if (!nearKennelSite(player.pos)) { toast('🛖 狗屋只能放在“狗屋的地方”：空地前面靠菜园那边的小木牌'); return true; } garden.bag.take('kennel'); dog.placeKennel(KENNEL_SITE.x, KENNEL_SITE.z, KENNEL_SITE.face, kennelLvInBag || 1); if (metMayor) publishMe(); kennelLvInBag = 0; try { homesteadStorage.setItem('xcn_kennel_bag_lv', '0'); } catch (e) {} toast('🛖 狗屋放好了（不能再挪了）：晚上狗会回来睡觉'); return true; }
   if (it === 'glove' && dog.nearKennel(player.pos)) {   // 拆狗屋：要按两次 E 确认，拆掉不会回到背包（用户说的）
     if (demolishT < performance.now()) { demolishT = performance.now() + 3000; toast('⚠️ 拆掉就没有了：3 秒内再按一次 E 确定'); return true; }
     demolishT = 0; dog.takeKennel(); toast('🔨 狗屋拆掉了'); return true; }
   if (dog.nearKennel(player.pos) && !dog.near(player.pos)) { const k = dog.kennel, up = KENNEL_UP(k.lv); if (!up) return true;
     if (!garden.wallet.spend(up.price)) { toast(`菜币不够：要 ${up.price}`); return true; }
-    dog.setKennelLevel(k.lv + 1); renderMoney(); toast(`🛖 狗屋升级成 ${up.name}！`); return true; }
+    dog.setKennelLevel(k.lv + 1); if (metMayor) publishMe(); renderMoney(); toast(`🛖 狗屋升级成 ${up.name}！`); return true; }
   if (it === 'glove' && dog.nearBowl(player.pos)) { const n = dog.takeBowl(); garden.bag.add('bowl', 1); if (n) garden.bag.add('dogfood', n); toast('🥣 狗盆收起来了'); return true; }
   if (dog.near(player.pos) && !(nearHomeFence(player.pos) && !nearGate) && !pond.nearEdge(player.pos) && !gateFirst && !BIRD_ITEMS.includes(it) && it !== 'rope' && !(it === 'knife' && loose.nearest(player.pos))) { toast(dog.pet()); return true; }
   return false;

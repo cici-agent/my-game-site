@@ -1,12 +1,19 @@
 // ===== 菜鸟家园 · 狗屋（三个等级，样子按设计画布《菜鸟家园 · 动物和它们的家》） =====
 // 1 级 小狗窝：木头狗窝；2 级 漂亮狗屋：蓝墙、名字牌、软垫子；3 级 狗狗乐园：大一点的狗屋 + 小院子（球、跨栏）
 import * as THREE from 'three';
+import { plotToWorld } from './garden.js';
 
 export const KENNEL = {
   1: { name: '小狗窝', price: 30, W: .9, D: 1.05, H: 1.5, rise: .65, wall: 0xc49766, roof: 0x8a5a2b, trim: 0x6b4423 },
   2: { name: '漂亮狗屋', price: 60, W: 1, D: 1.15, H: 1.6, rise: .7, wall: 0x6fb7ff, roof: 0x3f5fa8, trim: 0xffffff, plate: true, cushion: true },
   3: { name: '狗狗乐园', price: 120, W: 1.15, D: 1.3, H: 1.75, rise: .8, wall: 0x6fb7ff, roof: 0x3f5fa8, trim: 0xffffff, plate: true, cushion: true, yard: true },
 };
+
+export function kennelSite(plot, side) {
+  const [x, z] = plotToWorld(plot, side * 14, 12);
+  const [cx, cz] = plotToWorld(plot, 0, -3);
+  return { x, z, face: Math.atan2(cx - x, cz - z) };
+}
 
 function plankTex() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
