@@ -1104,8 +1104,9 @@ function mayorAction() {
     if (!ok) { toast('这次没能领到宅地，正在刷新分配。'); setTimeout(() => location.reload(), 2500); return; }
     metMayor = true; guideHome = true; homeGate.setLock(false);
     try { homesteadStorage.setItem(MET_KEY, '1'); homesteadStorage.setItem('xcn_guide_home', '1'); } catch (e) {}
-    talk(`🏛️ <b>镇长</b>：欢迎来到菜鸟小镇！<br>这块没人住的空地就分给你啦（${dirWord(homeGateW.x, homeGateW.z)}）。<br>里面给你准备了一个小菜园、一个小鸡窝和一间小木屋，大门钥匙在你背包里。<br>跟着上面的箭头走过去吧！`, 12);
+    talk(`🏛️ <b>镇长</b>：欢迎来到菜鸟小镇！<br>这块没人住的空地就分给你啦（${dirWord(homeGateW.x, homeGateW.z)}）。<br>里面给你准备了菜园、鸡窝和小木屋。种子、食物和大门钥匙都在背包里。<br>跟着上面的箭头走过去吧！`, 12);
     publishMe();
+    claimWelcomeCoins();
   });
   return true;
 }
@@ -1219,6 +1220,19 @@ function publishMe() {
   return pendingPublication;
 }
 let pullingNeighbors = false;
+let welcomeCoinsChecked = false, checkingWelcomeCoins = false;
+async function claimWelcomeCoins() {
+  if (!net.ok || !metMayor || welcomeCoinsChecked || checkingWelcomeCoins) return;
+  checkingWelcomeCoins = true;
+  try {
+    const { data, error } = await getSupabase().rpc('claim_homestead_welcome_coins');
+    if (!error && Number.isInteger(data)) {
+      welcomeCoinsChecked = true;
+      if (data > 0) toast(`🪙 家园开局奖励到账：${data} 枚网站金币。`);
+    }
+  } catch { /* Try again when the connection is available. */ }
+  finally { checkingWelcomeCoins = false; }
+}
 async function pullNeighbors() {
   if (pullingNeighbors) return;
   pullingNeighbors = true;
@@ -1394,8 +1408,8 @@ if (net.ok) {
   loose.syncVillage(); pullVisitorDoors(); playerGifts.update();
   setInterval(() => { loose.syncVillage(); pullVisitorDoors(); playerGifts.update(); }, 2200);
   if (metMayor && assignments && !mine) net.claim(homeIdx).then(ok => { if (ok) publishMe(); });
-  pullNeighbors(); readInbox();
-  setInterval(pullNeighbors, 20000); setInterval(readInbox, 10000); setInterval(() => { if (metMayor) publishMe(); }, 20000);
+  pullNeighbors(); readInbox(); claimWelcomeCoins();
+  setInterval(pullNeighbors, 20000); setInterval(readInbox, 10000); setInterval(() => { if (metMayor) { publishMe(); claimWelcomeCoins(); } }, 20000);
   setInterval(() => live.send({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), face: +player.face.toFixed(2), plot: homeIdx, house: metMayor ? house.snapshot() : undefined, gardenGate: metMayor ? garden.gate.snapshot() : undefined, dog: metMayor ? publicDog() : undefined }), 400);
   document.addEventListener('visibilitychange', () => { if (document.hidden && metMayor) publishMe(); });
 }

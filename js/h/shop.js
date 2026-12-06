@@ -2,12 +2,15 @@
 // 卖：种子、树苗、蜡烛、杀虫剂、狗用的东西；收：背包里除了钥匙的所有东西（换菜币）。价格以后后台可改。
 import { christmasDate } from './christmas-calendar.js';
 import * as THREE from 'three';
+import { FOOD } from './stamina.js';
 import { CROPS } from './garden.js';
 import { BUCKET_UPGRADES, IRRIGATORS } from './irrigation.js';
 
 // 种子 / 树苗的价格（菜币）
 const SEED_PRICE = { radish: 3, lettuce: 4, carrot: 5, potato: 6, tomato: 10, corn: 12, strawberry: 14, pumpkin: 30, watermelon: 50, apple: 40, orange: 50, peach: 70, cherry: 90 };
 export const SHOP_ITEMS = [
+  { key: 'bread', price: 6, lv: 1, note: `即食 · 吃一份最多恢复 ${FOOD.bread} 点体力` },
+  { key: 'bakedpotato', price: 5, lv: 1, note: `即食 · 吃一份最多恢复 ${FOOD.bakedpotato} 点体力` },
   ...Object.entries(BUCKET_UPGRADES).map(([key, spec]) => ({ key, price: spec.price, once: true, lv: 1 })),
   ...Object.entries(IRRIGATORS).map(([key, spec]) => ({
     key, price: spec.price, lv: 1, once: true,

@@ -30,8 +30,8 @@ export const CROPS = {
   cherry:     { name: '樱桃',   icon: '🍒', lv: 4, kind: 'tree', tree: '樱桃树', grow: 48 * 3600, regrow: 6 * 3600, picks: [8, 12],  yield: 2, witherSeed: .2, price: 6, fruit: 0xa3101e },
   watermelon: { name: '西瓜',   icon: '🍉', lv: 4, kind: 'pick', grow: 10 * 3600,   regrow: 5 * 3600, picks: [1, 3], yield: 1, witherSeed: .1, price: 70 },
 };
-// 菜园等级：田的数量（第 1 级 16 块，以后每级多 4 块）
-export const LEVELS = { 1: 16, 2: 20, 3: 24, 4: 28 };
+// 菜园等级：田的数量（第 1 级 20 块，以后每级多 4 块）
+export const LEVELS = { 1: 20, 2: 24, 3: 28, 4: 32 };
 const PER_BED = 5;
 const DRY_TIME = 3 * 3600;          // 浇一次水，大约 3 小时从全湿到全干
 // 虫子规则（用户定的）：
@@ -90,7 +90,7 @@ export function createBag(cap = 7, stack = 50) {   // 快捷栏一共 9 格：�
   }
   return Object.assign(bag, { count, room, add, take, addAll, tidy });
 }
-const OTHER_ITEMS = { christmas_star: { icon: '🌟', name: '圣诞老人送的星光挂饰' }, key: { icon: '🔑', name: '我的钥匙' }, candle: { icon: '🕯️', name: '蜡烛' }, oil: { icon: '🛢️', name: '灯油' }, puppy: { icon: '🐶', name: '小狗' }, bowl: { icon: '🥣', name: '狗盆' }, kennel: { icon: '🛖', name: '狗屋' }, leash: { icon: '⛓️', name: '狗链' }, egg: { icon: '🥚', name: '鸡蛋' }, goldegg: { icon: '🌟', name: '金蛋' }, chickfeed: { icon: '🌾', name: '鸡饲料' }, chick: { icon: '🐣', name: '小鸡' }, knife: { icon: '🔪', name: '菜刀' }, milk: { icon: '🥛', name: '牛奶' }, wool: { icon: '🧶', name: '羊毛' }, beef: { icon: '🥩', name: '生牛肉' }, mutton: { icon: '🍖', name: '生羊肉' }, hay: { icon: '🌿', name: '草料' }, shears: { icon: '✂️', name: '剪刀' }, cowshed: { icon: '🐄', name: '牛棚' }, coopkit: { icon: '🐔', name: '鸡舍' }, pigsty: { icon: '🐷', name: '猪圈' }, pondkit: { icon: '🏞️', name: '鱼塘' }, fry: { icon: '🐟', name: '鱼苗' }, shrimpling: { icon: '🦐', name: '小虾' }, crabling: { icon: '🦀', name: '小螃蟹' }, fishfood: { icon: '🍚', name: '鱼食' }, net: { icon: '🥅', name: '渔网' }, rod: { icon: '🎣', name: '鱼竿' }, fish: { icon: '🐟', name: '生鱼' }, shrimp: { icon: '🦐', name: '生虾' }, crab: { icon: '🦀', name: '生螃蟹' }, goldfish: { icon: '🐠', name: '金色的鱼' }, duckhouse: { icon: '🦆', name: '鸭棚' }, piglet: { icon: '🐖', name: '小猪' }, duckling: { icon: '🐥', name: '小鸭' }, truffle: { icon: '🍄', name: '松露' }, duckegg: { icon: '🥚', name: '鸭蛋' }, pork: { icon: '🥓', name: '生猪肉' }, duckmeat: { icon: '🦆', name: '生鸭肉' },
+const OTHER_ITEMS = { bread: { icon: '🍞', name: '面包' }, christmas_star: { icon: '🌟', name: '圣诞老人送的星光挂饰' }, key: { icon: '🔑', name: '我的钥匙' }, candle: { icon: '🕯️', name: '蜡烛' }, oil: { icon: '🛢️', name: '灯油' }, puppy: { icon: '🐶', name: '小狗' }, bowl: { icon: '🥣', name: '狗盆' }, kennel: { icon: '🛖', name: '狗屋' }, leash: { icon: '⛓️', name: '狗链' }, egg: { icon: '🥚', name: '鸡蛋' }, goldegg: { icon: '🌟', name: '金蛋' }, chickfeed: { icon: '🌾', name: '鸡饲料' }, chick: { icon: '🐣', name: '小鸡' }, knife: { icon: '🔪', name: '菜刀' }, milk: { icon: '🥛', name: '牛奶' }, wool: { icon: '🧶', name: '羊毛' }, beef: { icon: '🥩', name: '生牛肉' }, mutton: { icon: '🍖', name: '生羊肉' }, hay: { icon: '🌿', name: '草料' }, shears: { icon: '✂️', name: '剪刀' }, cowshed: { icon: '🐄', name: '牛棚' }, coopkit: { icon: '🐔', name: '鸡舍' }, pigsty: { icon: '🐷', name: '猪圈' }, pondkit: { icon: '🏞️', name: '鱼塘' }, fry: { icon: '🐟', name: '鱼苗' }, shrimpling: { icon: '🦐', name: '小虾' }, crabling: { icon: '🦀', name: '小螃蟹' }, fishfood: { icon: '🍚', name: '鱼食' }, net: { icon: '🥅', name: '渔网' }, rod: { icon: '🎣', name: '鱼竿' }, fish: { icon: '🐟', name: '生鱼' }, shrimp: { icon: '🦐', name: '生虾' }, crab: { icon: '🦀', name: '生螃蟹' }, goldfish: { icon: '🐠', name: '金色的鱼' }, duckhouse: { icon: '🦆', name: '鸭棚' }, piglet: { icon: '🐖', name: '小猪' }, duckling: { icon: '🐥', name: '小鸭' }, truffle: { icon: '🍄', name: '松露' }, duckegg: { icon: '🥚', name: '鸭蛋' }, pork: { icon: '🥓', name: '生猪肉' }, duckmeat: { icon: '🦆', name: '生鸭肉' },
   // 做好的菜（用户说：生的要烧熟，熟的回体力多、卖得贵）；烧火用的木头、煤
   steak: { icon: '🥩', name: '香煎牛排' }, lambskewer: { icon: '🍢', name: '烤羊肉串' }, roastpork: { icon: '🥘', name: '红烧肉' }, roastchicken: { icon: '🍗', name: '烤鸡腿' }, roastduck: { icon: '🦆', name: '烤鸭' },
   grilledfish: { icon: '🐟', name: '烤鱼' }, cookedshrimp: { icon: '🍤', name: '炸虾' }, steamedcrab: { icon: '🦀', name: '清蒸螃蟹' }, friedegg: { icon: '🍳', name: '煎蛋' }, boiledduckegg: { icon: '🥚', name: '咸鸭蛋' },
@@ -268,7 +268,7 @@ export function worldToPlot(plot, x, z) { const dx = x - plot.x, dz = z - plot.z
 export function chooseSide(plot, isBlocked) {
   for (const side of [1, -1]) {
     // Keep the original 24-bed footprint for choosing the side of existing gardens.
-    const r = gardenRect(plot, side, 3); let ok = true;
+    const r = gardenRect(plot, side, 2); let ok = true;
     for (let lx = r.x0 - 1; lx <= r.x1 + 1 && ok; lx += 1.5) for (let lz = r.z0 - 1; lz <= r.z1 + 1 && ok; lz += 1.5) {
       const [x, z] = plotToWorld(plot, lx, lz); if (isBlocked(x, z)) ok = false;
     }
@@ -316,7 +316,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   if (remote) st = { level: remote.level || 1, speed: 1, beds: (remote.beds || []).map(b => ({ ...b })), fenceLv: remote.fenceLv || 1, t: remote.t || Date.now(), coins: 0, gotKey: true, bag: [] };
   else try { st = JSON.parse(homesteadStorage.getItem(KEY) || 'null'); } catch (e) {}
   if (!st || !st.beds) st = { level: 1, speed: 1, beds: [], bag: null, t: Date.now() };
-  if (st.coins === undefined) st.coins = 30;   // 菜币：刚来送 30 个；不能和金币换
+  if (st.coins === undefined) st.coins = 60;   // 菜币：刚来送 60 个；不能和金币换
   while (st.beds.length < LEVELS[4]) st.beds.push({ crop: null, g: 0, phase: 'grow', plants: PER_BED, picks: 0, moist: 0, bugs: 0, eat: 0 });
   st.bucket ??= bucketCapacity(st.bucketUpgrade);
   st.irrigation ??= { active: null, tanks: {} };
@@ -343,7 +343,13 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   const bag = createBag();
   // 以前存的背包可能比 7 格多，多出来的放不下；第一次来送一些种子
   if (st.bag) bag.slots = st.bag.filter(Boolean).slice(0, bag.cap);
-  else { bag.add('seed_radish', 6); bag.add('seed_lettuce', 4); bag.add('seed_carrot', 2); }
+  else {
+    bag.add('seed_radish', 12);
+    bag.add('seed_lettuce', 8);
+    bag.add('seed_carrot', 6);
+    bag.add('bread', 3);
+    bag.add('bakedpotato', 2);
+  }
   // 菜园旁边的大箱子：6×6 = 36 格，每格最多 99 个
   const chest = createBag(36, 99);
   if (st.chest) chest.slots = st.chest.slice(0, chest.cap).map(x => x || null);
