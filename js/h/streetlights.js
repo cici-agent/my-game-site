@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export function createStreetlights(scene, roads, isClear, addCollider) {
+export function createStreetlights(scene, roads, isClear, addCollider, positions = []) {
   const fixtures = [];
   const iron = new THREE.MeshStandardMaterial({ color: 0x303c37, roughness: .65, metalness: .4 });
   const glass = new THREE.MeshStandardMaterial({ color: 0xffe8af, emissive: 0xffc777, emissiveIntensity: 0 });
@@ -39,6 +39,7 @@ export function createStreetlights(scene, roads, isClear, addCollider) {
     scene.add(root);
     addCollider(x, z, .2);
     fixtures.push(root.position);
+    positions.push(root.position);
     return true;
   }
   for (const road of roads) {

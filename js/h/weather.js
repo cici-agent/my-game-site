@@ -1,6 +1,8 @@
+import { christmasDate } from './christmas-calendar.js';
 import * as THREE from 'three';
 
 export const WEATHER = {
+  snow: { name: '圣诞飘雪', icon: '❄️', light: .9, clouds: .55, cover: .6, drying: .6 },
   clear: { name: '晴天', icon: '☀️', light: 1, clouds: .35 },
   cloudy: { name: '多云', icon: '⛅', light: .87, clouds: 0, cover: 1, sun: .78, drying: .8 },
   overcast: { name: '阴天', icon: '☁️', light: .81, clouds: 0, cover: 2, sun: .20, drying: .7 },
@@ -84,7 +86,7 @@ export function createWeather({ scene, sun, hemi, clouds, sheltered, puddleSite 
     tone.connect(volume).connect(audio.destination); tone.start(); tone.stop(now + 1.6);
   }
   return {
-    get current() { return WEATHER[forced || automaticWeather()]; },
+    get current() { return christmasDate().snow ? WEATHER.snow : WEATHER[forced || automaticWeather()]; },
     set(key) {
       if (key && !Object.hasOwn(WEATHER, key)) return;
       forced = key;

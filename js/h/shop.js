@@ -1,5 +1,6 @@
 // ===== 菜鸟家园 · 小镇广场上的小卖部 =====
 // 卖：种子、树苗、蜡烛、杀虫剂、狗用的东西；收：背包里除了钥匙的所有东西（换菜币）。价格以后后台可改。
+import { christmasDate } from './christmas-calendar.js';
 import * as THREE from 'three';
 import { CROPS } from './garden.js';
 import { IRRIGATORS } from './irrigation.js';
@@ -163,6 +164,14 @@ export function createStore({ scene, x, z, face, buildAvatar, kind, decor = null
   // 屋顶（人进去时变透明）
   const rise = 2, sl = Math.hypot(W + .4, rise), roofMat = M({ color: Y.roof, transparent: true });
   [-1, 1].forEach(s => add(BOX, roofMat, [s * (W + .4) / 2, H + rise / 2, 0], [sl, .2, D * 2 + .6], [0, 0, -s * Math.atan2(rise, W + .4)], roof));
+  const powder = M({color:0xf4f9ff, transparent:true});
+  const snowCaps = [-1,1].map(s => add(BOX, powder, [s*(W+.4)/2,H+rise/2+.16,0],
+    [sl+.08,.14,D*2+.7], [0,0,-s*Math.atan2(rise,W+.4)], roof));
+  for (const side of [-1,1]) for (let i=0;i<5;i++) {
+    const z = (i-2)*D*.43;
+    snowCaps.push(add(SPH, powder, [side*(W+.24),H+.18,z],
+      [.34,.18+(i%2)*.05,.68+(i%3)*.18], [0,0,-side*Math.atan2(rise,W+.4)], roof));
+  }
   [-1, 1].forEach(s => { const sh = new THREE.Shape(); sh.moveTo(-W, 0); sh.lineTo(W, 0); sh.lineTo(0, rise); sh.lineTo(-W, 0);
     const gm = new THREE.Mesh(new THREE.ShapeGeometry(sh), M({ color: Y.wall, side: THREE.DoubleSide, transparent: true })); gm.position.set(0, H, s * D); roof.add(gm); });
   if (kind === 'animal') { [-1, 1].forEach(s => add(BOX, trim, [s * W, H / 2, D + .12], [.15, H, .12])); add(BOX, trim, [0, H, D + .12], [W * 2, .15, .12]); }   // 谷仓的白边
@@ -202,6 +211,7 @@ export function createStore({ scene, x, z, face, buildAvatar, kind, decor = null
   function update(dt, ppos) {
     t += dt; if (keeper) { keeper.animate(dt, 0, false, false); keeper.root.rotation.y = Math.sin(t * .5) * .25; }
     const ins = ppos && inside(ppos); fade += ((ins ? .08 : 1) - fade) * Math.min(1, dt * 5); roof.visible = fade > .1;
+    for (const cap of snowCaps) cap.visible = christmasDate().snow;
     roof.traverse(o => { if (o.isMesh) { o.material.opacity = fade; o.castShadow = fade > .5; } });
   }
   return { kind, name: S.name, near, collide, update, inside, atEntrance,

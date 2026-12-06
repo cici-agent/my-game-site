@@ -1,5 +1,7 @@
 import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园：大致布局（中心广场 + 小路 + 空地块 + 花草树木），还没有房子 =====
+import { createChristmas } from './christmas.js';
+import { christmasDate, visitSanta, deliverSantaGift } from './christmas-calendar.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildAvatar } from '../p/avatar.js';
@@ -210,8 +212,9 @@ const bridgeHeight = createRiverCrossings(scene, [streamFootbridge, ...LAY.roads
 ]);
 const riverDepthAt = p => bridgeHeight(p) ? 0 : streamDepth(p);
 
+const streetlightPositions = [];
 const updateStreetlights = createStreetlights(scene, LAY.roads, (x, z) =>
-  !onPlot(x, z, 1) && !byStream(x, z, 4) && !inShopArea(x, z, 2), addPropCollider);
+  !onPlot(x, z, 1) && !byStream(x, z, 4) && !inShopArea(x, z, 2), addPropCollider, streetlightPositions);
 
 // ---------- 空地块：浅一点的草坪 + 一圈木栅栏（用户说：一竖一竖的木桩改成一整圈栅栏，门口有大栅栏门，能用钥匙锁） ----------
 const plotLawn = flatMat(0xa3db74, 2), plotBorder = flatMat(0x8cc462, 1);
@@ -667,6 +670,14 @@ function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.
 function doAction() {
   if ($('powerMeter').open) return;
   if (sleeping) return wakeUp();
+  if (!overview && !shopOpen && !chestOpen && christmas.near(player.pos)) {
+    const date = christmasDate(), record = garden.christmas;
+    if (visitSanta(record, date)) garden.saveVisit();
+    const message = date.eve ? '记住你啦！明早看看背包，我给你留了一份礼物。'
+      : date.snow && record.visited === date.year ? '圣诞快乐！礼物会送到背包，背包满了就放到家里的箱子。'
+      : date.day < 24 ? '平安夜再来找我吧！我和雪橇就在这个屋顶等你。' : '圣诞快乐，明年平安夜再见！';
+    return talk('🎅 圣诞老人：' + message);
+  }
   if (!shopOpen && !chestOpen && dog.rescue(player.pos)) return toast('🐾 抱住小狗了，正在往岸边走！');
   if (!shopOpen && !chestOpen && waterAction()) return;
   if (!shopOpen && !chestOpen && streamAction(selItem())) return renderBag();
@@ -888,6 +899,7 @@ const hall = createStore({ scene, x: HALL_SPOT.x, z: HALL_SPOT.z, face: HALL_SPO
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, .85), new THREE.MeshStandardMaterial({ map: boardTex('菜鸟小镇', 256, 160, '#e8473e', '#ffffff', 'bold 46px sans-serif'), side: THREE.DoubleSide })); flag.position.set(-W - .48, 4.5, D - .5); g.add(flag);
   [-1, 1].forEach(s => add(CYL, M({ color: 0xffffff }), [s * 2.2, 1.7, D + .35], [.18, 3.4, .18]));   // 门口两根白柱子
   return []; } });
+const christmas = createChristmas(scene, HALL_SPOT, streetlightPositions);
 const MAYOR = (() => { const [x, z] = hall.door(); return { x, z }; })();
 const mayor = { near: p => hall.near(p), update: dt => hall.update(dt, player.pos) };
 addPropCollider(...(() => { const [x, z] = (() => { const c = Math.cos(HALL_SPOT.face), s2 = Math.sin(HALL_SPOT.face), lx = -5 - 1.2, lz = 4 - .5; return [HALL_SPOT.x + lx * c + lz * s2, HALL_SPOT.z - lx * s2 + lz * c]; })(); return [x, z, .2]; })());
@@ -2114,7 +2126,11 @@ debugWeather.onchange = () => {
   renderClock();
 };
 // 左上角的时钟：几点、白天还是晚上
-function renderClock() { if ($('mayorVisit').open && !sendingGift && giftMenuDay !== villageDay()) refreshVisit(); const h = gameHour(), p = phaseOf(h); $('clock').innerHTML = `${p.icon} ${p.name} <b>${clockText(h)}</b><small>${weather.current.icon} ${weather.current.name}</small>${p.name === '晚上' ? '<small>菜长得慢</small>' : ''}`; }
+function renderClock() {
+  const date = christmasDate(), gift = deliverSantaGift(garden.christmas, date, garden.bag, garden.chest);
+  if (gift) { garden.saveVisit(); renderBag(); talk('🎅 圣诞快乐！送你的星光挂饰已放进' + gift + '。'); }
+  if ($('mayorVisit').open && !sendingGift && giftMenuDay !== villageDay()) refreshVisit(); const h = gameHour(), p = phaseOf(h); $('clock').innerHTML = `${p.icon} ${p.name} <b>${clockText(h)}</b><small>${weather.current.icon} ${weather.current.name}</small>${p.name === '晚上' ? '<small>菜长得慢</small>' : ''}`; }
+if (christmasDate().festive) $('hint').prepend('🎄 镇政府屋顶有圣诞老人，平安夜到门前的糖蜜画牌旁找他。 ');
 renderClock(); setInterval(renderClock, 1000);
 if (ME?.profile?.role === 'admin') document.querySelectorAll('#dbgTime button').forEach(b => b.onclick = () => { if (b.dataset.h === 'real') resetTime(); else jumpTo(+b.dataset.h); renderClock(); toast(b.dataset.h === 'real' ? '回到真实时间' : `跳到 ${b.textContent}`); });
 
@@ -2223,6 +2239,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
   clouds.forEach(c => { c.position.x += c.userData.v * dt; if (c.position.x > 560) c.position.x = -560; });
   sky.update(dt, weather.current.cover, weather.current.stormCloud);
+  christmas.update(t, player.pos, underRoof);
   weather.update(dt, t, player.pos, dog.has ? dog.pos : null, overview);
   garden.update(dt, weather.current.rain, weather.current.drying);
   updateStream(t, player.pos, overview);
@@ -2268,7 +2285,7 @@ renderer.setAnimationLoop(() => {
   if (sleeping) { nearBed = null; nearBox = false; nearHouse = null; nearShop = false; nearGate = null; }
   const pr = $('prompt');
   const dogP = !overview && !sleeping && !chestOpen && !shopOpen ? dogPrompt(selItem()) : null;
-  const coopP = (!overview && !sleeping && !chestOpen && !shopOpen ? mayorPrompt() || stealPrompt(selItem()) || cookPrompt(selItem()) : null) || (!gateFirst && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? birdPrompt(selItem()) || loosePrompt(selItem()) : null) || (!gateFirst && !dogP && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? coopPrompt(selItem()) || ranchPrompt(selItem()) || pondPrompt(selItem()) || fencePrompt(selItem()) : null);
+  const coopP = (!overview && !sleeping && !chestOpen && !shopOpen ? (christmas.near(player.pos) ? {can:true, label:'🎅 找圣诞老人', sub:'在屋檐下向屋顶招手'} : null) || mayorPrompt() || stealPrompt(selItem()) || cookPrompt(selItem()) : null) || (!gateFirst && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? birdPrompt(selItem()) || loosePrompt(selItem()) : null) || (!gateFirst && !dogP && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? coopPrompt(selItem()) || ranchPrompt(selItem()) || pondPrompt(selItem()) || fencePrompt(selItem()) : null);
   const waterSite = !overview && !sleeping && !shopOpen && !chestOpen && selItem() === 'can'
     ? (byStream(player.pos.x, player.pos.z, 1.5) && player.pos.y < 1.5 ? 'stream' : nearTank() ? 'tank' : null)
     : null;

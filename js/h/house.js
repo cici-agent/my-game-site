@@ -3,6 +3,7 @@ import { homesteadStorage } from './storage.js';
 // 最低级（用户定的）：木头小棚子；稻草床；草绳拴的门（不太安全）；小柜子；放蜡烛的地方（蜡烛会烧完，要再买）
 // 用户说：房子都要做得人能舒服地走进去；中级是电灯泡 + 开关；高级、最高级是更高级的灯 + 开关
 // 其他等级的样子按设计图《菜鸟家园 · 五个等级的房子》（Claude 的建议，等用户改）
+import { christmasDate } from './christmas-calendar.js';
 import * as THREE from 'three';
 import { createBag, plotToWorld, worldToPlot } from './garden.js';
 import { BED_RATE } from './stamina.js';
@@ -278,6 +279,9 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     [-1, 1].forEach(sg => {
       const half = tbox(W * 2 + OV * 2, .24, sl, roofMat, L.roof === 'thatch' ? 1.6 : 2.2);
       half.position.set(0, topY + rise / 2, sg * (D + OV) / 2); half.rotation.x = sg * Math.atan2(rise, D + OV); roof.add(half);
+      const blanket = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + OV * 2 + .08, .14, sl + .08), M({color:0xf4f9ff}));
+      blanket.position.copy(half.position); blanket.position.y += .18;
+      blanket.rotation.copy(half.rotation); blanket.userData.snowCap = true; roof.add(blanket);
       if (L.roof === 'thatch') for (let k = 0; k < 40; k++) { const tuft = new THREE.Mesh(new THREE.ConeGeometry(.1, .4 + rnd() * .2, 4), M({ color: rnd() < .5 ? 0xd8b25a : 0xc49a44 }));
         tuft.position.set(-W - OV + (k + .5) * (W * 2 + OV * 2) / 40, topY - .15, sg * (D + OV + .02)); tuft.rotation.x = Math.PI; roof.add(tuft); }
     });
@@ -641,7 +645,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     const ins = playerPos && inside(playerPos) && !firstPerson, fl = playerPos ? floorOf(playerPos.y) : 0;
     roofFade += ((ins ? 0 : 1) - roofFade) * Math.min(1, dt * 5);
     upFade += ((ins && fl === 0 ? 0 : 1) - upFade) * Math.min(1, dt * 5);
-    roof.traverse(o => { if (o.isMesh) { o.material.opacity = o.userData.smoke !== undefined ? .55 * roofFade : roofFade; o.castShadow = roofFade > .5; } });
+    roof.traverse(o => { if (o.isMesh) { if (o.userData.snowCap) o.visible = christmasDate().snow; o.material.opacity = o.userData.smoke !== undefined ? .55 * roofFade : roofFade; o.castShadow = roofFade > .5; } });
     roof.visible = roofFade > .05;
     upper.traverse(o => { if (o.isMesh && o.material) { o.material.opacity = upFade; o.castShadow = upFade > .5; } });
     upper.visible = upFade > .05;
