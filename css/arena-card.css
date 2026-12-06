@@ -1,0 +1,14 @@
+.arena-feature-link {
+  box-sizing: border-box; display: flex; align-items: center; gap: clamp(12px, 3vw, 24px);
+  margin: 0 0 18px; padding: 8px; overflow: hidden; border: 1px solid #47646b;
+  border-radius: 14px; background: #182b32; color: #f5f7f5; text-decoration: none;
+}
+.arena-feature-link:hover, .arena-feature-link:focus-visible { border-color: #e8b872; }
+.arena-feature-link:focus-visible { outline: 3px solid #e8b872; outline-offset: 2px; }
+.arena-feature-link img { width: clamp(95px, 27%, 192px); height: clamp(94px, 18vw, 110px); object-fit: cover; flex: none; border-radius: 9px; }
+.arena-feature-info { min-width: 0; padding: 4px 8px 4px 0; }
+.arena-feature-mode { color: #ffd49a; font-size: 12px; font-weight: 700; }
+.arena-feature-info h3 { margin: 3px 0; font-size: clamp(16px, 2.3vw, 22px); line-height: 1.3; }
+.arena-feature-info p { margin: 0 0 3px; font-size: 14px; }
+.arena-feature-info small { font-size: 11px; color: #bdd0d3; }
+#arcade-feature { max-width: var(--max-width); width: 100%; box-sizing: border-box; margin: 0 auto; padding: 0 var(--container-padding); }

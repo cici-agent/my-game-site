@@ -6,6 +6,7 @@ import { layoutPlanets, buildPlanet, createGate, createOrbitSystem } from './pla
 import { orbitExtent } from './orbits.js';
 import { buildShip } from './ships.js';
 import { glowTex, rand } from './tex.js';
+import { arenaCard } from './arena-card.js';
 import { askLogin } from './login.js';
 import * as sfx from './sfx.js';
 import { createUniverseMP } from './mp.js';
@@ -248,7 +249,8 @@ async function openStation(p) {
   const body = $('stBody'); body.scrollTop = 0;
   const panel = document.createElement('div');
   panel.textContent = '加载中…';
-  body.replaceChildren(panel);
+  if (p.kind === 'games') body.replaceChildren(arenaCard(), panel);
+  else body.replaceChildren(panel);
   try {
     const { renderStation } = await import('./stations.js');
     if (p.kind === 'games' || p.kind === 'coins') await ensureGames();
