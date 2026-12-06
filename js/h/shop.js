@@ -1,3 +1,4 @@
+import { OUTLAND_ITEMS } from './outlands.js';
 // ===== 菜鸟家园 · 小镇广场上的小卖部 =====
 // 卖：种子、树苗、蜡烛、杀虫剂、狗用的东西；收：背包里除了钥匙的所有东西（换菜币）。价格以后后台可改。
 import { christmasDate } from './christmas-calendar.js';
@@ -9,6 +10,9 @@ import { BUCKET_UPGRADES, IRRIGATORS } from './irrigation.js';
 // 种子 / 树苗的价格（菜币）
 const SEED_PRICE = { radish: 3, lettuce: 4, carrot: 5, potato: 6, tomato: 10, corn: 12, strawberry: 14, pumpkin: 30, watermelon: 50, apple: 40, orange: 50, peach: 70, cherry: 90 };
 export const SHOP_ITEMS = [
+  ...Object.entries(OUTLAND_ITEMS).filter(([, item]) => item.price).map(([key, item]) =>
+    ({ key, price: item.price, lv: 1, once: true, note: item.use })),
+
   ...Object.entries(MARKET_FOOD).map(([key, food]) => ({
     key, price: food.price, lv: 1, note: `即食 · 吃一份最多恢复 ${food.stamina} 点体力`,
   })),
@@ -62,7 +66,11 @@ export const SHOP_ITEMS = [
 // 能卖的价格（用户说：背包里除了钥匙，什么都能卖，但卖的价格比买的低）：菜和水果按原价收；小卖部买来的东西按买价的一半
 const BUY = Object.fromEntries(SHOP_ITEMS.map(it => [it.key, it.price]));
 const EXTRA_SELL = { cagebird: 30, butterfly: 6, birdegg: 4, steak: 50, lambskewer: 38, roastpork: 42, roastchicken: 22, roastduck: 34, grilledfish: 22, cookedshrimp: 18, steamedcrab: 34, friedegg: 10, boiledduckegg: 14, bakedpotato: 9, roastcorn: 14, fish: 12, shrimp: 10, crab: 20, goldfish: 80, egg: 5, goldegg: 60, chicken_meat: 12, milk: 15, wool: 18, beef: 30, mutton: 22, truffle: 40, duckegg: 8, pork: 26, duckmeat: 20 };   // 鸡蛋、金蛋
-export const sellPrice = key => key === 'key' ? 0 : EXTRA_SELL[key] ? EXTRA_SELL[key] : CROPS[key] ? CROPS[key].price : BUY[key] ? Math.max(1, Math.floor(BUY[key] / 2)) : 0;
+export function sellPrice(key) {
+  if (key === 'key') return 0;
+  return OUTLAND_ITEMS[key]?.sell ?? EXTRA_SELL[key] ?? CROPS[key]?.price
+    ?? (BUY[key] ? Math.max(1, Math.floor(BUY[key] / 2)) : 0);
+}
 
 function tex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 

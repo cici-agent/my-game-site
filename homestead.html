@@ -138,6 +138,9 @@
   #travel button { border: 0; background: #57418a; color: white; padding: 7px 9px; border-radius: 12px; font: inherit; font-size: 13px; cursor: pointer; }
   #travel #tpPlazaBtn { background: #306f94; }
   #travel #tpPetBtn { background: #9e476a; }
+  #flashlightBtn { position: fixed; right: 16px; top: calc(var(--top-h) + 160px); z-index: 9; border: 0; border-radius: 20px; padding: 8px 12px; background: #25334c; color: white; cursor: pointer; }
+  #workbenchRecipes { display: grid; gap: 8px; }
+  #workbenchRecipes button { text-align: left; padding: 10px; border: 1px solid #a79173; border-radius: 8px; background: #fffdf5; color: inherit; font: inherit; }
   #mapTip { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 10; display: none; background: rgba(30,30,40,.82); color: #fff; padding: 8px 16px; border-radius: 14px; font-size: 14px; pointer-events: none; }
   #mapTip.show { display: block; }
   #tpFlash { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: radial-gradient(circle, rgba(255,255,255,.95), rgba(180,140,255,.7)); opacity: 0; }
@@ -178,8 +181,8 @@
   #chestUI .veg, .slot.ghost .veg { font-size: 26px; }
   body.touch #chestUI .grid { grid-template-columns: repeat(6, 40px); } body.touch #chestUI .grid.bagrow { grid-template-columns: repeat(7, 40px); }
   body.touch #chestUI .slot { width: 40px; height: 40px; }
-  #missionBook, #playerGift, #powerMeter, #mayorVisit { box-sizing: border-box; width: min(26rem, 92vw); max-height: 85vh; color: #382e23; border: 2px solid #846542; border-radius: 18px; background: #fff6df; padding: 20px; box-shadow: 0 14px 50px #33231266; }
-  #missionBook::backdrop, #playerGift::backdrop, #powerMeter::backdrop, #mayorVisit::backdrop { background: #18251b88; }
+  #missionBook, #playerGift, #powerMeter, #workbenchDialog, #mayorVisit { box-sizing: border-box; width: min(26rem, 92vw); max-height: 85vh; color: #382e23; border: 2px solid #846542; border-radius: 18px; background: #fff6df; padding: 20px; box-shadow: 0 14px 50px #33231266; }
+  #missionBook::backdrop, #playerGift::backdrop, #powerMeter::backdrop, #workbenchDialog::backdrop, #mayorVisit::backdrop { background: #18251b88; }
   #powerMeter h2, #mayorVisit h2 { margin: 0; font-size: 1.3rem; }
   #mayorVisit p { line-height: 1.5; }
   #mayorVisit button, #mayorVisit select { font: inherit; padding: 8px; border: 1px solid #a79173; border-radius: 8px; }
@@ -298,6 +301,13 @@
 <div id="money"></div>
 <div id="clock"></div>
 <div id="sta" title="体力：走路、跑步、干活会用掉；睡觉、吃菜能回来"><span>💪</span><div class="bar"><i></i></div><b>100</b></div>
+<button id="flashlightBtn" type="button" aria-pressed="true" hidden>🔦 手电筒</button>
+<dialog id="workbenchDialog" aria-labelledby="workbenchTitle">
+  <h2 id="workbenchTitle">简易工作台</h2>
+  <div id="workbenchRecipes"></div>
+  <p id="workbenchStatus" role="status"></p>
+  <form method="dialog"><button>关闭工作台</button></form>
+</dialog>
 <button id="viewBtn">👁️ 第一人称 (V)</button>
 <nav id="travel" aria-label="传送目的地" title="体力超过 50 可传送，每次消耗 32～38 点">
   <button id="tpBtn" aria-label="传送回家（T）">🏠 回家 T</button>

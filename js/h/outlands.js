@@ -1,0 +1,274 @@
+import * as THREE from 'three';
+import { homesteadStorage } from './storage.js';
+
+export const OUTLAND_RADIUS = 430;
+export const FOREST = { x: 190, z: -321 };
+export const MINE = { x: 335, z: 74 };
+const MINE_LENGTH = 72, MINE_HALF_WIDTH = 8;
+const END_OF_SLOPE = 57;
+const mineFloor = distance => -.30 * Math.min(END_OF_SLOPE, Math.max(0, distance));
+
+export const OUTLAND_ITEMS = {
+  axe: { name: '斧头', icon: '🪓', price: 22, use: '砍伐森林里的树木' },
+  pickaxe: { name: '镐子', icon: '⛏️', price: 24, use: '到矿洞采石和矿' },
+  shovel: { name: '铲子', icon: '🪏', price: 16, use: '在森林挖黏土' },
+  hoe: { name: '锄头', icon: '🌿', price: 14, use: '割各处的野草，收作草料' },
+  flashlight: { name: '手电筒', icon: '🔦', price: 15, use: '在矿洞选中照明，也可同时使用镐子' },
+  sword: { name: '猎用短剑', icon: '⚔️', price: 30, use: '在森林捕猎野兔' },
+  stone: { name: '石头', icon: '🪨', sell: 3 },
+  iron_ore: { name: '铁矿石', icon: '🪨', sell: 9 },
+  clay: { name: '黏土', icon: '🟤', sell: 4 },
+  rabbit_meat: { name: '野兔肉', icon: '🥩', sell: 12 },
+};
+export const TOOL_RECIPES = {
+  axe: { wood: 2, stone: 2 },
+  pickaxe: { wood: 2, stone: 3 },
+  shovel: { wood: 2, stone: 1 },
+};
+
+export function craftTool(bag, tool) {
+  if (!Object.hasOwn(TOOL_RECIPES, tool)) return 'invalid';
+  const materials = Object.entries(TOOL_RECIPES[tool]);
+  if (materials.some(([key, count]) => bag.count(key) < count)) return 'materials';
+  const before = bag.slots.map(slot => slot && { ...slot });
+  for (const [key, count] of materials) bag.take(key, count);
+  if (!bag.add(tool, 1)) {
+    bag.slots = before;
+    return 'space';
+  }
+  return 'crafted';
+}
+
+export function outlandReserve(x, z) {
+  return Math.hypot(x - FOREST.x, z - FOREST.z) < 42 ||
+    (x > MINE.x - 18 && x < MINE.x + MINE_LENGTH + 10 && Math.abs(z - MINE.z) < 14);
+}
+
+// Leave a physical opening in both ground layers so the mine entrance slopes below the surface.
+export function openMineGround(material) {
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec2 mineWorld;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nmineWorld = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    shader.fragmentShader = 'varying vec2 mineWorld;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+       if (mineWorld.x > ${MINE.x}.0 && mineWorld.x < ${MINE.x + MINE_LENGTH}.0 &&
+           abs(mineWorld.y - ${MINE.z}.0) < ${MINE_HALF_WIDTH}.0) discard;`);
+  };
+  return material;
+}
+
+function loadDepleted() {
+  try { return JSON.parse(homesteadStorage.getItem('xcn_outland_nodes') || '{}') || {}; }
+  catch { return {}; }
+}
+const specs = {
+  tree: { item: 'wood', amount: 3, tool: 'axe', name: '砍树', rest: 180000, strikes: 3 },
+  stone: { item: 'stone', amount: 3, tool: 'pickaxe', name: '采石', rest: 120000, strikes: 2 },
+  ore: { item: 'iron_ore', amount: 2, tool: 'pickaxe', name: '采铁矿', rest: 240000, strikes: 3 },
+  coal: { item: 'coal', amount: 2, tool: 'pickaxe', name: '采煤', rest: 180000, strikes: 2 },
+  clay: { item: 'clay', amount: 2, tool: 'shovel', name: '挖黏土', rest: 120000, strikes: 1 },
+  rabbit: { item: 'rabbit_meat', amount: 1, tool: 'sword', name: '捕猎野兔', rest: 150000, strikes: 2 },
+};
+
+export function createOutlands({ scene, plot, workbench, bag, persist, rnd, grass }) {
+  const depleted = loadDepleted();
+  const material = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .95, ...extra });
+  const rock = material(0x37313a), dark = material(0x221f28, { side: THREE.DoubleSide });
+  const floor = material(0x434047, { side: THREE.DoubleSide });
+  const green = material(0x5e9a43), bark = material(0x795239), leaf = material(0x347a43);
+  const ore = material(0x9e624e), coal = material(0x191922), stone = material(0x817987), clay = material(0xaa7049);
+  const fur = material(0x9d7757), ears = material(0xda9d8e), eye = material(0x1b1514);
+  const block = new THREE.BoxGeometry(1, 1, 1), rough = new THREE.DodecahedronGeometry(1);
+  const trunkGeo = new THREE.CylinderGeometry(.7, 1, 1, 7);
+  const sphere = new THREE.SphereGeometry(1, 8, 6);
+  function mesh(parent, geo, mat, x, y, z, sx, sy, sz) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m);
+    return m;
+  }
+  function groupAt(x, y, z, parent = scene) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z); parent.add(group);
+    return group;
+  }
+  const forest = groupAt(FOREST.x, 0, FOREST.z);
+  const cave = groupAt(MINE.x, 0, MINE.z);
+  const nodes = [];
+  function addNode(kind, parent, x, z, y = 0) {
+    const model = groupAt(x, y, z, parent);
+    const node = { id: `node-${nodes.length}`, kind, model, x, z, hits: 0 };
+    nodes.push(node);
+    return node;
+  }
+  for (let i = 0; i < 30; i++) {
+    const angle = i * 2.39996, radius = 6 + 33 * Math.sqrt(i / 30);
+    const { model } = addNode('tree', forest, Math.cos(angle) * radius, Math.sin(angle) * radius);
+    const h = 3.3 + rnd() * 2;
+    mesh(model, trunkGeo, bark, 0, h / 2, 0, .48, h, .48).castShadow = true;
+    mesh(model, rough, leaf, 0, h + 1, 0, 2.5, 2.8, 2.5).castShadow = true;
+    mesh(model, rough, leaf, 1.1, h + .6, .7, 1.7, 1.9, 1.6);
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = i * .8976;
+    const { model } = addNode('clay', forest, Math.cos(a) * 21, Math.sin(a) * 21);
+    mesh(model, rough, clay, 0, .06, 0, 1.2, .19, .9);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.0472;
+    const { model } = addNode('rabbit', forest, Math.cos(a) * 15, Math.sin(a) * 15);
+    mesh(model, sphere, fur, 0, .44, 0, .34, .35, .53);
+    mesh(model, sphere, fur, 0, .65, .38, .25, .27, .24);
+    mesh(model, sphere, fur, 0, .42, -.48, .14, .15, .15);
+    for (const x of [-.12, .12]) {
+      mesh(model, sphere, ears, x, .99, .39, .065, .27, .07);
+      mesh(model, sphere, eye, x * 1.48, .71, .51, .037, .042, .037);
+    }
+  }
+  function slab(mat, ax, ay, bx, by, width, z = 0) {
+    const length = Math.hypot(bx - ax, by - ay) + .08;
+    const piece = mesh(cave, block, mat, (ax + bx) / 2, (ay + by) / 2, z, length, .14, width);
+    piece.rotation.z = Math.atan2(by - ay, bx - ax);
+  }
+  for (let x = 0; x < MINE_LENGTH; x += 3) {
+    const next = x + 3, y = mineFloor(x), yNext = mineFloor(next);
+    slab(floor, x, y, next, yNext, MINE_HALF_WIDTH * 2);
+    slab(dark, x, y + 5.6, next, yNext + 5.6, MINE_HALF_WIDTH * 2 + 1);
+    for (const side of [-1, 1]) {
+      mesh(cave, block, dark, x + 1.5, (y + yNext) / 2 + 2.7, side * (MINE_HALF_WIDTH + .45), 3.05, 6.6, 1.1);
+    }
+  }
+  mesh(cave, block, dark, MINE_LENGTH, mineFloor(MINE_LENGTH) + 2.7, 0, 1.4, 6.5, 17);
+  // The surface continues over the deep half of the tunnel.
+  mesh(cave, block, green, (20 + MINE_LENGTH) / 2, -.05, 0, MINE_LENGTH - 20, .10, MINE_HALF_WIDTH * 2 + .1);
+  mesh(cave, rough, rock, 3, 4.5, -9.6, 9, 6.8, 3.4);
+  mesh(cave, rough, rock, 5, 4, 10, 11, 6.5, 3.8);
+  mesh(cave, rough, rock, 7, 7, 0, 10, 2.7, 10);
+  for (let i = 0; i < 17; i++) {
+    const x = 5 + i * 3.8, z = (i % 2 ? -1 : 1) * (4.7 + rnd() * 1.5);
+    const kind = i > 5 && i % 2 === 0 ? 'ore' : i > 3 && i % 3 === 0 ? 'coal' : 'stone';
+    const mat = { ore, coal, stone }[kind];
+    const { model } = addNode(kind, cave, x, z, mineFloor(x));
+    mesh(model, rough, rock, 0, .58, 0, 1.04, .84, .89).rotation.y = rnd() * 4;
+    mesh(model, rough, mat, -.35, .94, .21, .52, .38, .56);
+    mesh(model, rough, mat, .42, .55, -.36, .42, .27, .37);
+  }
+  const entryLamp = new THREE.PointLight(0xffbe7c, 35, 14);
+  entryLamp.position.set(1, 3.7, 0); cave.add(entryLamp);
+  const lamp = new THREE.SpotLight(0xffeed1, 400, 26, .51, .72, 1.5);
+  lamp.visible = false; scene.add(lamp, lamp.target);
+  const bench = groupAt(workbench.x, 0, workbench.z);
+  bench.rotation.y = plot.rot;
+  mesh(bench, block, bark, 0, 1.05, 0, 2, .2, 1.12);
+  for (const x of [-.8, .8]) for (const z of [-.39, .39]) mesh(bench, block, bark, x, .48, z, .16, 1, .16);
+  mesh(bench, block, rock, .52, 1.23, 0, .48, .16, .36);
+
+  function inside(p) {
+    const x = p.x - MINE.x;
+    return x > 0 && x < MINE_LENGTH && Math.abs(p.z - MINE.z) < MINE_HALF_WIDTH
+      && (x < 20 || p.y < mineFloor(x) + 5.15);
+  }
+  const groundAt = p => inside(p) ? mineFloor(p.x - MINE.x) : null;
+  function benchNear(p) {
+    return Math.hypot(p.x - workbench.x, p.z - workbench.z) < 2.1 && Math.abs(p.y) < 2;
+  }
+  function collide(p, lastX, lastZ) {
+    const z = p.z - MINE.z, x = p.x - MINE.x;
+    if (inside({ x: lastX, z: lastZ, y: p.y })) {
+      p.z = MINE.z + THREE.MathUtils.clamp(z, -MINE_HALF_WIDTH + .63, MINE_HALF_WIDTH - .63);
+      p.x = Math.min(p.x, MINE.x + MINE_LENGTH - .8);
+    } else if (x > 0 && x < 20 && Math.abs(z) < MINE_HALF_WIDTH + .6 && Math.abs(lastZ - MINE.z) >= MINE_HALF_WIDTH) {
+      p.z = MINE.z + Math.sign(lastZ - MINE.z) * (MINE_HALF_WIDTH + .6);
+    }
+    if (Math.hypot(p.x - FOREST.x, p.z - FOREST.z) < 44 && p.y < 1.4) {
+      for (const node of nodes) {
+        if (node.kind !== 'tree' || depleted[node.id] > Date.now()) continue;
+        const dx = p.x - FOREST.x - node.x, dz = p.z - FOREST.z - node.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance && distance < .86) { p.x += dx / distance * (.86 - distance); p.z += dz / distance * (.86 - distance); }
+      }
+    }
+  }
+  function nearNode(p, item) {
+    const region = inside(p) ? cave : Math.hypot(p.x - FOREST.x, p.z - FOREST.z) < 43 ? forest : null;
+    if (!region) return null;
+    const now = Date.now();
+    let best = null, distance = 2.8, matched = null, toolDistance = 2.8;
+    for (const node of nodes) {
+      if (node.model.parent !== region || depleted[node.id] > now) continue;
+      const q = node.model.position;
+      const d = Math.hypot(p.x - region.position.x - q.x, p.z - region.position.z - q.z);
+      if (d < distance) { best = node; distance = d; }
+      if (specs[node.kind].tool === item && d < toolDistance) { matched = node; toolDistance = d; }
+    }
+    return matched || best;
+  }
+  let lightOn = true;
+  function prompt(p, item) {
+    if (benchNear(p)) return { label: '🛠️ 打开工作台', sub: '用木头和石头合成斧头、镐子和铲子', can: true, bench: true };
+    if (item === 'hoe' && !inside(p)) {
+      const tuft = grass.nearest(p);
+      if (tuft) return { label: '🌿 割野草', sub: '收下的野草可以当草料', can: true, tuft };
+    }
+    const node = nearNode(p, item);
+    if (node) {
+      const spec = specs[node.kind], can = item === spec.tool;
+      return { label: spec.name, sub: can ? `还需操作 ${spec.strikes - node.hits} 次` : `选中${OUTLAND_ITEMS[spec.tool].name}再按 E`, can, node };
+    }
+    if (inside(p) && !lightOn && bag.count('flashlight')) return { label: '🔦 打开手电筒', sub: '照明后可以继续采矿', can: true, lamp: true };
+    if (inside(p) && !bag.count('flashlight')) return { label: '矿洞里很暗', sub: '小卖部可以买手电筒', can: false };
+    return null;
+  }
+  function act(p, item) {
+    const action = prompt(p, item);
+    if (!action) return null;
+    if (!action.can) return { message: action.sub };
+    if (action.bench) return { bench: true };
+    if (action.lamp) { lightOn = true; return { message: '手电筒已打开。' }; }
+    if (action.tuft) {
+      if (!bag.add('hay', 1)) return { message: '背包满了，腾一格再割。' };
+      grass.cut(action.tuft);
+      persist();
+      return { worked: true, message: '🌿 割到 1 份草料。' };
+    }
+    const node = action.node, spec = specs[node.kind];
+    const finishing = node.hits + 1 >= spec.strikes;
+    if (finishing && !bag.add(spec.item, spec.amount)) return { message: '背包放不下，腾出空间再来。' };
+    if (!finishing) {
+      node.hits++;
+      if (node.kind === 'rabbit') node.fleeUntil = performance.now() + 2000;
+      return { worked: true, message: `${spec.name} · 还需 ${spec.strikes - node.hits} 次` };
+    }
+    node.hits = 0; node.model.visible = false;
+    depleted[node.id] = Date.now() + spec.rest;
+    for (const id of Object.keys(depleted)) if (depleted[id] <= Date.now()) delete depleted[id];
+    try { homesteadStorage.setItem('xcn_outland_nodes', JSON.stringify(depleted)); } catch {}
+    persist();
+    return { worked: true, item: spec.item, amount: spec.amount };
+  }
+  function update(dt, time, player, overview) {
+    const p = player.pos, underground = inside(p);
+    forest.visible = overview || Math.hypot(p.x - FOREST.x, p.z - FOREST.z) < 175;
+    const now = Date.now();
+    for (const node of nodes) {
+      const active = !(depleted[node.id] > now);
+      if (node.model.visible !== active) node.model.visible = active;
+      if (node.kind !== 'rabbit' || !active || !forest.visible || overview) continue;
+      const walking = node.fleeUntil > performance.now();
+      const angle = time * .85 + node.x;
+      const x = node.x + Math.sin(angle) * (walking ? 4.2 : 1.8);
+      const z = node.z + Math.cos(angle) * (walking ? 4.2 : 1.8);
+      const q = node.model.position, dx = x - q.x, dz = z - q.z;
+      const weight = Math.min(1, dt * (walking ? 3 : 1.2));
+      q.x += dx * weight; q.z += dz * weight;
+      q.y = Math.abs(Math.sin(time * (walking ? 13 : 8))) * (walking ? .38 : .14);
+      node.model.rotation.y = Math.atan2(dx, dz);
+    }
+    lamp.visible = underground && !overview && lightOn && bag.count('flashlight') > 0;
+    if (lamp.visible) {
+      lamp.position.set(p.x, p.y + 1.7, p.z);
+      lamp.target.position.set(p.x + Math.sin(player.face) * 12, p.y - .8, p.z + Math.cos(player.face) * 12);
+    }
+  }
+  return { inside, groundAt, benchNear, collide, prompt, act, update, workbench, nodes,
+    toggleLight() { lightOn = !lightOn; return lightOn; } };
+}

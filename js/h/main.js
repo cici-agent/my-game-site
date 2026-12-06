@@ -1,3 +1,4 @@
+import { OUTLAND_RADIUS, FOREST, MINE, TOOL_RECIPES, craftTool, createOutlands, openMineGround, outlandReserve } from './outlands.js';
 import { createPlayerGifts } from './player-gifts.js';
 import { MISSIONS, restoreMissions, missionFarmReward } from './missions.js';
 import { homesteadStorage } from './storage.js';
@@ -106,7 +107,7 @@ const inShopArea = (x, z, m = 0) => SHOP_SPOTS.some((s, i) => Math.hypot(s.x - x
 // 牛、羊的牧场：自家空地后面（被挡住就换到菜园对面那边），入口朝空地
 // 用户说：牛圈和商店重叠了 —— 离商店远一点（商店房子 10×8 米，再留 3 米）
 const PASTURES = pastureSpots(homePlot, gardenSide, (x, z) => onPath(x, z, 1) || onPlot(x, z, .5) || inGarden(homePlot, gardenSide, x, z, 1) || inShopArea(x, z, 3.5));
-const blocked = (x, z, m = .4) => byStream(x, z, m + 1.2) || onPath(x, z, m) || onPlot(x, z, m) || inGarden(homePlot, gardenSide, x, z, m) || inShopArea(x, z, m) || inPasture(homePlot, PASTURES, x, z, m);
+const blocked = (x, z, m = .4) => outlandReserve(x, z) || byStream(x, z, m + 1.2) || onPath(x, z, m) || onPlot(x, z, m) || inGarden(homePlot, gardenSide, x, z, m) || inShopArea(x, z, m) || inPasture(homePlot, PASTURES, x, z, m);
 const WR = L.worldR;
 
 // ---------- 渲染器 / 相机 / 灯光 ----------
@@ -161,7 +162,7 @@ function flat(geo, m, x = 0, z = 0, rotZ = 0) {
 
 // ---------- 草地（深浅不一的绿色） ----------
 {
-  const horizon = flat(new THREE.PlaneGeometry(3000, 3000), mat(0x75bd4c));
+  const horizon = flat(new THREE.PlaneGeometry(3000, 3000), openMineGround(mat(0x75bd4c)));
   horizon.position.y = -.04;
   const geo = new THREE.PlaneGeometry(1800, 1800, 180, 180), pos = geo.attributes.position, cols = [];
   const a = new THREE.Color(0x78c150), b = new THREE.Color(0x93d463), c = new THREE.Color(0x5fa53f);
@@ -171,7 +172,7 @@ function flat(geo, m, x = 0, z = 0, rotZ = 0) {
     const col = a.clone().lerp(n > 0 ? b : c, Math.min(1, Math.abs(n) * .55)); cols.push(col.r, col.g, col.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  flat(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  flat(geo, openMineGround(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
 }
 
 // ---------- 主路和小道：贴地的弯弯的带子 ----------
@@ -186,6 +187,13 @@ function flat(geo, m, x = 0, z = 0, rotZ = 0) {
     if (!r.closed) { const e = r.pts[r.pts.length - 1]; flat(new THREE.CircleGeometry(r.w / 2 + .3, 24), roadEdge, e.x, e.z); flat(new THREE.CircleGeometry(r.w / 2, 24), roadTop, e.x, e.z); }
   });
   LAY.lanes.filter(l => l.plotIds.every(id => activePlots.has(id - 1))).forEach(l => road(l.pts, l.w, false, laneTop, laneEdge, .015));
+  for (const coordinates of [
+    [[154, -264], [167, -288], [178, -302], [187, -319]],
+    [[282, 67], [301, 69], [317, 74], [MINE.x, MINE.z]],
+  ]) {
+    const path = new THREE.CatmullRomCurve3(coordinates.map(([x, z]) => new THREE.Vector3(x, 0, z))).getSpacedPoints(32);
+    road(path, 2.7, false, laneTop, laneEdge, .015);
+  }
 }
 
 // ---------- 中心广场：石板地，先空着 ----------
@@ -355,23 +363,71 @@ for (let k = 0; k < 140; k++) { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd
 }
 
 // ---------- 草丛 ----------
-{
+const grass = (() => {
+  const cells = new Map(), cell = value => Math.floor(value / 5);
+  const cellKey = (x, z) => x * 4096 + z;
+  const cutMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+  const regrowMs = 5 * 60 * 1000;
+  let cutUntil = {};
+  try { cutUntil = JSON.parse(homesteadStorage.getItem('xcn_cut_grass') || '{}') || {}; } catch {}
+  const regrowth = new Map();
   const blade = a => new THREE.ConeGeometry(.09, .7, 3).translate(0, .35, 0).rotateZ(a.z).rotateX(a.x);
   const tuftGeo = mergeGeometries([blade({ z: .25, x: 0 }), blade({ z: -.3, x: .1 }), blade({ z: .05, x: -.3 }), blade({ z: -.1, x: .35 })]);
   const N = isTouch ? 9000 : 24000;
   const tufts = new THREE.InstancedMesh(tuftGeo, mat(0xffffff, { roughness: 1 }), N);
   const col = new THREE.Color(); let n = 0;
   for (let k = 0; k < N * 2 && n < N; k++) {
-    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (WR + 6), x = Math.sin(a) * r, z = Math.cos(a) * r;
-    if (onPath(x, z, .2)) continue;
+    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (OUTLAND_RADIUS + 6), x = Math.sin(a) * r, z = Math.cos(a) * r;
+    if (onPath(x, z, .2) || byStream(x, z, .1) || (x > MINE.x - 16 && x < MINE.x + 80 && Math.abs(z - MINE.z) < 12)) continue;
     if (onPlot(x, z, -.3) && rnd() < .8) continue;   // 空地上草少一点
     if (inGarden(homePlot, gardenSide, x, z, .3) || inHouse(homePlot, x, z, .6) || inCoop(homePlot, gardenSide, x, z, .3) || inShopArea(x, z, .5) || inPasture(homePlot, PASTURES, x, z, .3) || inPond(homePlot, gardenSide, x, z, .5)) continue;   // 菜园里、小木棚里没有野草
     const sc = range(.6, 1.4);
-    tufts.setMatrixAt(n, m4.compose(v.set(x, 0, z), q.setFromAxisAngle(up, rnd() * 6.28), s.set(sc, sc * range(.7, 1.4), sc)));
+    const matrix = m4.compose(v.set(x, 0, z), q.setFromAxisAngle(up, rnd() * 6.28), s.set(sc, sc * range(.7, 1.4), sc)).clone();
+    const id = Math.round(x * 100) + ':' + Math.round(z * 100);
+    const tuft = { x, z, id, index: n, matrix };
+    const key = cellKey(cell(x), cell(z));
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(tuft);
+    if (cutUntil[id] > Date.now()) regrowth.set(tuft, cutUntil[id]);
+    tufts.setMatrixAt(n, regrowth.has(tuft) ? cutMatrix : matrix);
     tufts.setColorAt(n++, col.setHSL(range(.24, .3), range(.45, .6), range(.32, .45)));
   }
+  for (const id of Object.keys(cutUntil)) if (cutUntil[id] <= Date.now()) delete cutUntil[id];
   tufts.count = n; scene.add(tufts);
-}
+  return {
+    nearest(p) {
+      let best = null, distance = 2.25;
+      const cx = cell(p.x), cz = cell(p.z);
+      for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+        for (const tuft of cells.get(cellKey(i, j)) || []) {
+          if (regrowth.has(tuft)) continue;
+          const d = Math.hypot(p.x - tuft.x, p.z - tuft.z);
+          if (d < distance) { best = tuft; distance = d; }
+        }
+      }
+      return best;
+    },
+    cut(tuft) {
+      const until = Date.now() + regrowMs;
+      regrowth.set(tuft, until);
+      cutUntil[tuft.id] = until;
+      tufts.setMatrixAt(tuft.index, cutMatrix);
+      tufts.instanceMatrix.needsUpdate = true;
+      try { homesteadStorage.setItem('xcn_cut_grass', JSON.stringify(cutUntil)); } catch {}
+    },
+    update() {
+      if (!regrowth.size) return;
+      const now = Date.now();
+      for (const [tuft, until] of regrowth) {
+        if (until > now) continue;
+        regrowth.delete(tuft);
+        delete cutUntil[tuft.id];
+        tufts.setMatrixAt(tuft.index, tuft.matrix);
+        tufts.instanceMatrix.needsUpdate = true;
+      }
+    },
+  };
+})();
 
 // ---------- 灌木（圆滚滚的小树丛） ----------
 {
@@ -610,12 +666,28 @@ if (metMayor) { [LAY.spawn.x, LAY.spawn.z] = garden.gateWorld(); LAY.spawn.yaw =
 // 菜鸟家园使用自己的农夫形象。
 const me = buildAvatar('farmer');
 scene.add(me.root);
+const [benchX, benchZ] = plotToWorld(homePlot, -gardenSide * 6, homePlot.size / 2 - 8);
+const outlands = createOutlands({
+  scene, plot: homePlot, workbench: { x: benchX, z: benchZ }, bag: garden.bag,
+  persist: garden.saveVisit, rnd, grass,
+});
+for (const [label, x, z, face] of [
+  ['简易工作台', benchX, benchZ, homePlot.rot],
+  ['边缘森林', 178, -297, -.5],
+  ['深岩矿洞', MINE.x - 3, MINE.z + 5, -Math.PI / 2],
+]) {
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.5, .75),
+    mat(0xffffff, { map: boardTex(label), side: THREE.DoubleSide }));
+  sign.position.set(x, 1.6, z); sign.rotation.y = face; scene.add(sign);
+}
+addPropCollider(benchX, benchZ, .64);
+const workbenchDialog = $('workbenchDialog');
 const player = { pos: new THREE.Vector3(LAY.spawn.x, 0, LAY.spawn.z), vy: 0, ground: true, face: LAY.spawn.yaw };
 const keys = {};
 let overview = false;
 const cam = { yaw: LAY.spawn.yaw, pitch: .3, dist: 13 };   // 离得远一点：整个人从头到脚都看得见   // 相机在玩家南边，看向北边的广场
 addEventListener('keydown', e => {
-  if ($('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
+  if (workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
   if ($('nameUI').classList.contains('show')) return;   // 正在打狗的名字
   if (shopOpen && (e.target instanceof HTMLElement) && e.target.closest('#shopUI button, #shopUI select')) {
     if (e.code === 'Escape') closeShop();
@@ -675,7 +747,7 @@ function selItem() { if (sel < TOOLS.length) return TOOLS[sel].key; const sl = g
 function select(i) { if (i < 0 || i >= hotbarLen()) return; sel = i; renderBag(); const it = selItem(); toast(it ? (sel < TOOLS.length ? TOOLS[sel].name : itemInfo(it).name) : '空格子'); }
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2000); }
 function doAction() {
-  if ($('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
+  if (workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
   if (sleeping) return wakeUp();
   if (!overview && !shopOpen && !chestOpen && christmas.near(player.pos)) {
     const date = christmasDate(), record = garden.christmas;
@@ -696,6 +768,7 @@ function doAction() {
   }
   if (!shopOpen && !chestOpen && nearShop?.kind === 'pet') return openShop('pet');
   if (!shopOpen && !chestOpen && mayorAction()) return renderBag();
+  if (!overview && !shopOpen && !chestOpen && outlandsAction()) return;
   if (!shopOpen && !chestOpen && stealAction()) return renderBag();
   if (!shopOpen && !chestOpen && cookAction()) return renderBag();
   if (!shopOpen && !chestOpen && dogAction()) return renderBag();
@@ -727,6 +800,48 @@ function doAction() {
   renderBag();
 }
 $('actBtn').addEventListener('click', () => doAction());
+function renderWorkbench() {
+  const label = item => itemInfo(item).name;
+  $('workbenchRecipes').replaceChildren(...Object.entries(TOOL_RECIPES).map(([tool, ingredients]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `${itemInfo(tool).icon} 合成${label(tool)} · ` +
+      Object.entries(ingredients).map(([item, count]) => `${label(item)} ${garden.bag.count(item)} / ${count}`).join('、');
+    button.onclick = () => {
+      if (!workbenchDialog.open || !outlands.benchNear(player.pos)) return;
+      const result = craftTool(garden.bag, tool);
+      $('workbenchStatus').textContent = result === 'crafted' ? `已合成${label(tool)}。`
+        : result === 'materials' ? '背包里的材料不够。' : '背包放不下，请先腾出一格。';
+      if (result === 'crafted') {
+        garden.saveVisit();
+        renderBag();
+        renderWorkbench();
+      }
+    };
+    return button;
+  }));
+}
+function outlandsAction() {
+  const result = outlands.act(player.pos, selItem());
+  if (!result) return false;
+  if (result.bench) {
+    for (const key of Object.keys(keys)) keys[key] = false;
+    $('workbenchStatus').textContent = '';
+    renderWorkbench();
+    workbenchDialog.showModal();
+  } else {
+    if (result.worked) stamina.use('work');
+    toast(result.item ? `获得 ${result.amount} 个${itemInfo(result.item).name}。` : result.message);
+    renderBag();
+  }
+  return true;
+}
+$('flashlightBtn').onclick = () => {
+  if (!outlands.inside(player.pos) || !garden.bag.count('flashlight')) return;
+  const enabled = outlands.toggleLight();
+  $('flashlightBtn').setAttribute('aria-pressed', String(enabled));
+  toast(enabled ? '🔦 手电筒已打开' : '🔦 手电筒已关闭');
+};
 // 快捷栏
 // 生的和熟的看起来不一样（用户说）：熟的焦黄色、冒热气 ♨️；生的淡一点、标个“生”
 const foodLook = k => COOKED_FOOD[k] ? ' cooked' : RECIPES[k] ? ' raw' : '';
@@ -1512,6 +1627,9 @@ const meMark = mapLabel('📍 你在这里', '#e8473e', '#ffffff', 80);
 const dogMark = mapLabel('🐾 小狗', '#368987', '#ffffff', 38);
 const meRing = new THREE.Mesh(new THREE.RingGeometry(5, 8, 32), new THREE.MeshBasicMaterial({ color: 0xe8473e, depthTest: false, transparent: true }));
 meRing.rotation.x = -Math.PI / 2; meRing.renderOrder = 19; mapMarks.add(meRing);
+mapLabel('🌲 边缘森林', '#def1cf', '#1c3b24', 57).position.set(FOREST.x, 29, FOREST.z);
+mapLabel('⛏️ 深岩矿洞', '#ece1cc', '#493823', 57).position.set(MINE.x, 29, MINE.z);
+mapLabel('🛠️ 工作台', '#f2d4a3', '#533714', 34).position.set(benchX, 15, benchZ);
 mapLabel('💧 村西小河', '#d8f5f3', '#164752', 48).position.set(streamAccess.x, 26, streamAccess.z);
 const plotMarks = visiblePlots.map(plot => ({ plot, label: '', sprite: null }));
 const onlineMarks = new Map();
@@ -2463,10 +2581,10 @@ setInterval(() => {
   renderMoney();
 }, 1500);
 // 自动测试用（只有网址带 ?test 才有）
-if (new URLSearchParams(location.search).has('test')) window.__home = { ramCheck, neighbors, net, readInbox, hall, mayor, MAYOR, get metMayor() { return metMayor; }, homeIdx, loose, birds, bfly, get gateFirst() { return gateFirst; }, pondObj: pond, get fishing() { return fishing; }, get inWater() { return inWater; }, grill, grillCook, houseCook, get fenceLv() { return fenceLv; }, pond, pigs, ducks, KENNEL_SITE, pastureHit: (x, z, m = 0) => inPasture(homePlot, PASTURES, x, z, m), cows, sheep, shops, coop, dog, homeGate, get nearGate() { return nearGate; }, player, garden, house, shop, homePlot, stamina, cam, toggleView, goSleep, wakeUp, eatSelected, get sleeping() { return sleeping; }, openShop, act: () => doAction(), select: i => select(i), openChest, closeChest };
+if (new URLSearchParams(location.search).has('test')) window.__home = { outlands, grass, step, ramCheck, neighbors, net, readInbox, hall, mayor, MAYOR, get metMayor() { return metMayor; }, homeIdx, loose, birds, bfly, get gateFirst() { return gateFirst; }, pondObj: pond, get fishing() { return fishing; }, get inWater() { return inWater; }, grill, grillCook, houseCook, get fenceLv() { return fenceLv; }, pond, pigs, ducks, KENNEL_SITE, pastureHit: (x, z, m = 0) => inPasture(homePlot, PASTURES, x, z, m), cows, sheep, shops, coop, dog, homeGate, get nearGate() { return nearGate; }, player, garden, house, shop, homePlot, stamina, cam, toggleView, goSleep, wakeUp, eatSelected, get sleeping() { return sleeping; }, openShop, act: () => doAction(), select: i => select(i), openChest, closeChest };
 
 const sky = createSky({ scene, sun, hemi, cloudMat, center: () => player.pos });
-const underRoof = p => garden.underCover(p) || neighbors.underCover(p) || house.inside(p) || shops.some(s => s.inside?.(p) || s.atEntrance?.(p)) || hall.inside(p) || hall.atEntrance(p);
+const underRoof = p => outlands.inside(p) || garden.underCover(p) || neighbors.underCover(p) || house.inside(p) || shops.some(s => s.inside?.(p) || s.atEntrance?.(p)) || hall.inside(p) || hall.atEntrance(p);
 const weather = createWeather({ scene, sun, hemi, clouds, sheltered: underRoof,
   puddleSite: (x, z) => Math.hypot(x, z) < WR - 4 && !byStream(x, z, 1.5) && !onPlot(x, z, 1) && !underRoof({ x, z }),
 });
@@ -2486,7 +2604,7 @@ if (christmasDate().festive) $('hint').prepend('🎄 镇政府屋顶有圣诞老
 renderClock(); setInterval(renderClock, 1000);
 if (ME?.profile?.role === 'admin') document.querySelectorAll('#dbgTime button').forEach(b => b.onclick = () => { if (b.dataset.h === 'real') resetTime(); else jumpTo(+b.dataset.h); renderClock(); toast(b.dataset.h === 'real' ? '回到真实时间' : `跳到 ${b.textContent}`); });
 
-const WALK = 7.5, RUN = 12, TIRED = 2.2, GRAV = 26, JUMP = 9.5, EDGE = WR - 6;
+const WALK = 7.5, RUN = 12, TIRED = 2.2, GRAV = 26, JUMP = 9.5, EDGE = OUTLAND_RADIUS - 6;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 camera.position.set(LAY.spawn.x - Math.sin(LAY.spawn.yaw) * 13, 5.5, LAY.spawn.z - Math.cos(LAY.spawn.yaw) * 13);
 function step(dt) {
@@ -2496,7 +2614,7 @@ function step(dt) {
   if (keys.KeyA || keys.ArrowLeft) mx -= 1;
   if (keys.KeyD || keys.ArrowRight) mx += 1;
   if (joy.id !== null) { mx = joy.x; my = joy.y; }
-  if (chestOpen || shopOpen || sleeping || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) mx = my = 0;
+  if (chestOpen || shopOpen || sleeping || workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) mx = my = 0;
   const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
   // 体力：用光了走得很慢、跑不动、跳不起来；快用光时也跑不快
   const tired = stamina.empty, running = (keys.ShiftLeft || keys.ShiftRight) && !tired;
@@ -2518,7 +2636,7 @@ function step(dt) {
   const deckHeight = bridgeHeight(player.pos);
   const pondDepth = pond.depthAt(player.pos);
   const riverDepth = pondDepth || deckHeight ? 0 : streamDepth(player.pos);
-  const wd = pondDepth || riverDepth, gy = wd > 0 ? -wd : Math.max(deckHeight, house.groundAt(player.pos), neighbors.groundAt(player.pos));
+  const wd = pondDepth || riverDepth, gy = outlands.groundAt(player.pos) ?? (wd > 0 ? -wd : Math.max(deckHeight, house.groundAt(player.pos), neighbors.groundAt(player.pos)));
   if (wd > .08 && !inWater) {
     if (pondDepth) pond.splash(player.pos.x, player.pos.z);
     toast('💦 扑通！走进水里了');
@@ -2532,7 +2650,9 @@ function step(dt) {
   const walkStartX = player.pos.x, walkStartZ = player.pos.z;
   let ramHit = null;
   for (let k = 0; k < nStep; k++) {
+    const previousX = player.pos.x, previousZ = player.pos.z;
     player.pos.x += vx * dt / nStep; player.pos.z += vz * dt / nStep;
+    outlands.collide(player.pos, previousX, previousZ);
     garden.collide(player.pos); ramHit = neighbors.collide(player.pos) || ramHit;
     house.collide(player.pos);
     plotFenceCollide(player.pos); otherFenceCollide(player.pos);
@@ -2558,12 +2678,13 @@ function step(dt) {
     me.root.quaternion.setFromAxisAngle(Y_AXIS, sleeping.yaw).multiply(Q_LIE);
     me.root.position.set(sleeping.x + Math.cos(sleeping.yaw) * .75, sleeping.y + sleeping.top, sleeping.z - Math.sin(sleeping.yaw) * .75);
   }
-  me.root.visible = !firstPerson || overview;
+  const inMine = outlands.inside(player.pos);
+  me.root.visible = !(firstPerson || inMine) || overview;
   if (me.rig.shadow) { me.rig.shadow.position.y = .02 - player.pos.y; me.rig.shadow.material.opacity = .25 / (1 + player.pos.y * .3); }
   me.animate(dt, Math.min(1, speed / WALK), !player.ground, false);
   // 第三人称镜头：在人物身后，可以抬头看天
   camLook.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
-  if (firstPerson && !overview) {   // 第一人称：眼睛的位置，往镜头方向看
+  if ((firstPerson || inMine) && !overview) {   // 第一人称：眼睛的位置，往镜头方向看
     const eyeY = sleeping ? sleeping.y + 1.2 : player.pos.y + 1.78, p = cam.pitch;
     camera.position.set(player.pos.x, eyeY, player.pos.z);
     camera.lookAt(player.pos.x + Math.sin(cam.yaw) * Math.cos(p), eyeY - Math.sin(p), player.pos.z + Math.cos(cam.yaw) * Math.cos(p));
@@ -2573,7 +2694,7 @@ function step(dt) {
   const upk = inHut ? 0 : Math.max(0, -cam.pitch), cd = inHut ? 7.5 : Math.max(8, cam.dist * (1 - upk * .45)), pv = inHut ? Math.max(cam.pitch, 1.05) : Math.max(cam.pitch, -.12);
   camPos.set(camLook.x - Math.sin(cam.yaw) * cd * Math.cos(pv), camLook.y + Math.sin(pv) * cd, camLook.z - Math.cos(cam.yaw) * cd * Math.cos(pv));
   camPos.y = Math.max(camPos.y, .5);
-  if (overview) { camPos.set(player.pos.x * .2, 560, player.pos.z * .2 + 80); camLook.set(player.pos.x * .2, 0, player.pos.z * .2); }
+  if (overview) { const height = Math.max(1000, 1050 / camera.aspect); camPos.set(0, height, 80); camLook.set(0, 0, 0); }
   camera.position.lerp(camPos, Math.min(1, dt * (overview ? 3 : 8)));
   if (upk > 0 && !overview) camLook.y += upk * 12;
   camera.lookAt(camLook);
@@ -2626,6 +2747,11 @@ renderer.setAnimationLoop(() => {
   renderDogHud();
   homeGate.update(dt); HOME_GAPS.forEach(g => g.gate.update(dt));
   step(dt);
+  outlands.update(dt, t, player, overview);
+  grass.update();
+  const inMine = outlands.inside(player.pos) && !overview;
+  $('flashlightBtn').hidden = !inMine || !garden.bag.count('flashlight');
+  if (inMine) { sun.intensity *= .035; hemi.intensity *= .16; }
   updateGiftPanel();
   // 站在哪块田旁边：显示能做什么
   nearBed = overview ? null : garden.nearest(player.pos.x, player.pos.z, player.pos.y);
@@ -2640,6 +2766,7 @@ renderer.setAnimationLoop(() => {
   if (gateFirst) nearBed = null;
   if (sleeping) { gateFirst = false; nearBed = null; nearBox = false; nearHouse = null; nearShop = false; nearGate = null; }
   const pr = $('prompt');
+  const outlandP = !overview && !sleeping && !shopOpen && !chestOpen && !workbenchDialog.open ? outlands.prompt(player.pos, selItem()) : null;
   const dogP = !overview && !sleeping && !chestOpen && !shopOpen ? dogPrompt(selItem()) : null;
   const coopP = (!overview && !sleeping && !chestOpen && !shopOpen ? (christmas.near(player.pos) ? {can:true, label:'🎅 找圣诞老人', sub:'在屋檐下向屋顶招手'} : null) || mayorPrompt() || stealPrompt(selItem()) || cookPrompt(selItem()) : null) || (!gateFirst && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? birdPrompt(selItem()) || loosePrompt(selItem()) : null) || (!gateFirst && !dogP && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? coopPrompt(selItem()) || ranchPrompt(selItem()) || pondPrompt(selItem()) || fencePrompt() : null);
   const waterSite = !overview && !sleeping && !shopOpen && !chestOpen && selItem() === 'can'
@@ -2677,6 +2804,10 @@ renderer.setAnimationLoop(() => {
     pr.innerHTML = `<b>${isTouch ? '点按钮' : 'E'} · 宠物护理和商店</b><span>${SHOPS.pet.desc}</span>`;
     pr.classList.remove('dim'); pr.classList.add('show');
     $('actBtn').textContent = '护理和商店'; $('actBtn').classList.add('show');
+  } else if (outlandP) {
+    pr.innerHTML = `<b>${outlandP.can ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${outlandP.label}</b><span>${outlandP.sub}</span>`;
+    pr.classList.toggle('dim', !outlandP.can); pr.classList.add('show');
+    $('actBtn').textContent = outlandP.label; $('actBtn').classList.toggle('show', outlandP.can);
   } else if (coopP) { pr.innerHTML = `<b>${coopP.can ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${coopP.label}</b><span>${coopP.sub}</span>`; pr.classList.toggle('dim', !coopP.can); pr.classList.add('show'); $('actBtn').textContent = coopP.label.replace(/^\S+\s/, ''); $('actBtn').classList.toggle('show', coopP.can); }
   else if (dogP && (!nearBed || DOG_ITEMS.includes(selItem()))) { pr.innerHTML = `<b>${dogP.can ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${dogP.label}</b><span>${dogP.sub}</span>`; pr.classList.toggle('dim', !dogP.can); pr.classList.add('show'); $('actBtn').textContent = dogP.label.replace(/^\S+\s/, ''); $('actBtn').classList.toggle('show', dogP.can); }
   else if (nearBed) { const a = garden.plan(nearBed, selItem()); pr.innerHTML = `<b>${a.kind ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${a.label}</b><span>${garden.describe(nearBed)}</span>`; pr.classList.toggle('dim', !a.kind); pr.classList.add('show'); $('actBtn').textContent = a.label.replace(/^\S+\s/, '').replace(/（.*）/, ''); $('actBtn').classList.add('show'); }
