@@ -1,3 +1,4 @@
+import { freshMissions, recordMission } from './missions.js';
 import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园 · 菜园（试玩版：数据先存在浏览器里，以后换成数据库） =====
 // 规则见《菜鸟家园-功能规划》：
@@ -303,7 +304,7 @@ function textSprite(text) {
 }
 
 // ---------- 菜园 ----------
-export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = true, daylight = () => 1, remote = null }) {
+export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = true, daylight = () => 1, missionOwner = null, remote = null }) {
   if (remote) save = false;   // 别的玩家的菜园（联网看到的）：只是照着他发来的样子画，不存到自己这里
   let light = 1;   // 白天 1，晚上 0.5（晚上菜长得慢）
   const toWorld = (lx, lz) => plotToWorld(plot, lx, lz);
@@ -335,6 +336,8 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   }
   st.christmas ??= {};
   const christmas = st.christmas[globalThis.__ME?.user?.id || 'guest'] ??= {};
+  st.missionsByPlayer ??= {};
+  const missions = missionOwner && !remote ? (st.missionsByPlayer[missionOwner] ??= freshMissions()) : null;
   st.playerGifts ??= { outgoing: null, receipts: {} };
   st.mayorFriendship ??= { points: 0 };
   const bag = createBag();
@@ -719,12 +722,27 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   }
   const fmt = sec => sec < 60 ? Math.ceil(sec) + ' 秒' : sec < 3600 ? Math.ceil(sec / 60) + ' 分钟' : (sec / 3600).toFixed(1) + ' 小时';
 
+  function missionAction(event, bed, crop, amount) {
+    if (!missions || !recordMission(missions, event, { bed: bed.i, crop, amount })) return;
+    if (event === 'water' && missions.completed === 2 && !missions.introPest) {
+      const outdoor = beds.slice(0, LEVELS[st.level]);
+      if (!outdoor.some(b => b.st.bugs > 0)) {
+        const target = bed.sheltered ? outdoor.find(b => b.st.crop) || outdoor[0] : bed;
+        target.st.bugs = 1; syncBugs(target);
+      }
+      missions.introPest = true;
+    }
+    persist();
+    emit('mission', bed);
+  }
+
   function act(bd, seedKey, kind) {
     const capacity = bd.sheltered ? 2 : PER_BED;
     const b = bd.st, a = kind ? { kind } : actionFor(bd);
     if (a.kind === 'shoo') {
       if (shooCd > performance.now()) return { msg: '🐛 慢慢来…', soft: true };
       shooCd = performance.now() + SHOO_CD * 1000; b.bugs--; catchBug(bd); syncBugs(bd);
+      missionAction('shoo', bd);
       const list = st.beds.slice(0, LEVELS[st.level]);
       if (rnd() < .35 && landSomewhere(list, b)) return { msg: '👋 虫子飞到别的田上去了…' + (b.bugs ? `这块还有 ${b.bugs} 只` : '') };
       return { msg: b.bugs ? `👋 赶走了一只虫子，还有 ${b.bugs} 只` : '👋 这块田的虫子都赶走啦！' };
@@ -742,7 +760,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     if (a.kind === 'water') {
       if (!useBucketWater()) return { ok: false, msg: '🪣 水桶空了，去小溪装水。' };
       const over = b.moist >= .99;
-      b.moist = over ? Math.min(MOIST_MAX, b.moist + .3) : 1; burst(bd, dropMat, 30, 1.3); persist();
+      b.moist = over ? Math.min(MOIST_MAX, b.moist + .3) : 1; burst(bd, dropMat, 30, 1.3); missionAction('water', bd, b.crop); persist();
       return { msg: over ? '💦 水太多了！菜会长得慢，等它慢慢干一点' : '💧 浇好水了，土变深了' };
     }
     if (a.kind === 'plant') {
@@ -754,11 +772,12 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       const pr = C.picks || [1, 1];
       Object.assign(b, { crop: seedKey, g: 0, phase: 'grow', plants: capacity, picks: 0, eat: 0, bugP: .4 + rnd() * .2, maxPicks: pr[0] + Math.floor(rnd() * (pr[1] - pr[0] + 1)) });
       rebuildPlants(bd); burst(bd, seedMat, 14, .6);
+      missionAction('plant', bd, seedKey);
       return { msg: `🌱 种下了${C.kind === 'tree' ? '一棵' + C.tree : ` ${capacity} 棵${C.name}`}${b.moist < .05 ? '，记得浇水哦' : ''}` };
     }
     if (a.kind === 'clear') { Object.assign(b, { crop: null, g: 0, phase: 'grow', plants: capacity, picks: 0, eat: 0 }); rebuildPlants(bd); return { msg: '🧹 枯苗拔掉了，可以种新的了' }; }
     if (a.kind === 'harvest') {
-      const C = CROPS[b.crop], n = b.plants * C.yield, got = [[b.crop, n]];
+      const crop = b.crop, C = CROPS[crop], n = b.plants * C.yield, got = [[crop, n]];
       let seedN = 0;
       if (C.kind === 'pull') seedN = C.seeds[0] + Math.floor(rnd() * (C.seeds[1] - C.seeds[0] + 1));
       const maxP = b.maxPicks || (C.picks ? C.picks[1] : 1);
@@ -770,6 +789,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       let msg = `${C.icon} ${C.kind === 'pull' ? '拔' : '摘'}到 ${n} 个${C.name}` + (seedN ? `，还有 ${seedN} 颗种子` : '');
       if (C.kind === 'pull') { Object.assign(b, { crop: null, g: 0, phase: 'grow', plants: capacity, picks: 0, eat: 0 }); rebuildPlants(bd); }
       else { b.picks++; if (b.picks >= maxP) { b.phase = 'withered'; msg += '；结了好多次，它枯萎了'; } else { b.phase = 'regrow'; b.g = 0; b.bugP = .4 + rnd() * .2; if (C.kind === 'tree') b.plants = PER_BED; msg += '，过一阵还会再结'; } }
+      if (C.kind !== 'tree') missionAction('harvest', bd, crop, n);
       return { msg };
     }
   }
@@ -919,7 +939,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       return result.poured;
     },
   };
-  return { playerGifts: st.playerGifts, setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
+  return { missions, playerGifts: st.playerGifts, setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
     get fenceLv() { return st.fenceLv || 1; }, fencePrice: { 2: 100, 3: 300 }, fenceName: '菜园的栅栏',
     nearFence(p) { if (!rect) return false; const [lx, lz] = toLocal(p.x, p.z); return nearSegs(lx, lz, fenceEdges); },
     upgradeFence() { const l = (st.fenceLv || 1) + 1; if (!PEN_FENCE[l]) return false; st.fenceLv = l; persist(); fenceG.scale.y = PEN_FENCE[l].k; if (gate) gate.setHeight(PEN_FENCE[l].k); return true; }, get level() { return st.level; }, get speed() { return st.speed; } };

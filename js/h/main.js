@@ -1,4 +1,5 @@
 import { createPlayerGifts } from './player-gifts.js';
+import { MISSIONS, restoreMissions } from './missions.js';
 import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园：大致布局（中心广场 + 小路 + 空地块 + 花草树木），还没有房子 =====
 import { createChristmas } from './christmas.js';
@@ -435,7 +436,7 @@ const clouds = []; let cloudMat = null;
 // ---------- 玩家：用自己的皮肤和装饰在家园里走（和游乐园一样） ----------
 const $ = id => document.getElementById(id);
 // ---------- 我的菜园：先放在离出生点最近的那块空地上（以后改成在镇政府领到的那块） ----------
-const garden = createGarden({ scene, plot: homePlot, side: gardenSide, daylight: () => growLight() });
+const garden = createGarden({ scene, plot: homePlot, side: gardenSide, daylight: () => growLight(), missionOwner: ME?.user?.id });
 const house = createHouse({ scene, plot: homePlot, side: gardenSide, speed: () => garden.speed, darkness: () => darkness(), wallet: garden.wallet, notify: m => toast(m) });
 garden.setGreenhouse(house.greenhouseBeds());
 garden.addContainer('cabinet', house.cabinet, () => house.persist());
@@ -611,7 +612,7 @@ const keys = {};
 let overview = false;
 const cam = { yaw: LAY.spawn.yaw, pitch: .3, dist: 13 };   // 离得远一点：整个人从头到脚都看得见   // 相机在玩家南边，看向北边的广场
 addEventListener('keydown', e => {
-  if ($('mayorVisit').open || $('powerMeter').open || $('playerGift').open) return;
+  if ($('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
   if ($('nameUI').classList.contains('show')) return;   // 正在打狗的名字
   if (shopOpen && (e.target instanceof HTMLElement) && e.target.closest('#shopUI button, #shopUI select')) {
     if (e.code === 'Escape') closeShop();
@@ -671,7 +672,7 @@ function selItem() { if (sel < TOOLS.length) return TOOLS[sel].key; const sl = g
 function select(i) { if (i < 0 || i >= hotbarLen()) return; sel = i; renderBag(); const it = selItem(); toast(it ? (sel < TOOLS.length ? TOOLS[sel].name : itemInfo(it).name) : '空格子'); }
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2000); }
 function doAction() {
-  if ($('powerMeter').open || $('playerGift').open) return;
+  if ($('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
   if (sleeping) return wakeUp();
   if (!overview && !shopOpen && !chestOpen && christmas.near(player.pos)) {
     const date = christmasDate(), record = garden.christmas;
@@ -1255,6 +1256,71 @@ async function pullVisitorDoors() {
     }
   } finally { checkingVisitorDoors = false; }
 }
+const missionBook = $('missionBook');
+let claimedMissions = 0, claimingMission = false;
+function renderMissions() {
+  const progress = garden.missions;
+  $('missionToggle').hidden = !progress;
+  if (!progress) return;
+  const claim = $('missionClaim'), next = MISSIONS[progress.completed];
+  $('missionToggle').textContent = progress.completed > claimedMissions ? '📋 任务手册 · 可领奖' : '📋 任务手册';
+  if (!missionBook.open) return;
+  $('missionHint').textContent = !metMayor ? '先去镇政府找村长领一块菜地。' : next?.hint || '本期任务已全部完成。';
+  $('missionList').replaceChildren(...MISSIONS.map((task, index) => {
+    const row = document.createElement('li');
+    const status = index < claimedMissions ? '已领奖' : index < progress.completed ? '已完成'
+      : index === progress.completed ? `${progress.count}/${task.target}` : '待解锁';
+    row.textContent = `${task.title} · ${status} · ${task.reward} 金币`;
+    if (index === progress.completed) row.classList.add('active');
+    return row;
+  }));
+  claim.hidden = !metMayor || progress.completed <= claimedMissions;
+  claim.disabled = claimingMission;
+}
+function applyMissionClaims(count) {
+  if (!Number.isInteger(count) || count < 0 || count > MISSIONS.length) return;
+  claimedMissions = Math.max(claimedMissions, count);
+  if (restoreMissions(garden.missions, claimedMissions)) garden.saveVisit();
+  renderMissions();
+}
+async function loadMissionClaims() {
+  if (!net.ok || !garden.missions) return;
+  try {
+    const { data, error } = await getSupabase().from('homestead_mission_rewards')
+      .select('claimed').eq('player_id', net.id).maybeSingle();
+    if (!error) applyMissionClaims(data?.claimed ?? 0);
+  } catch { /* Keep the local progress visible while offline. */ }
+}
+$('missionToggle').onclick = () => {
+  if (shopOpen || chestOpen || $('powerMeter').open || $('mayorVisit').open || $('playerGift').open || missionBook.open) return;
+  Object.keys(keys).forEach(key => { keys[key] = false; });
+  $('missionStatus').textContent = '';
+  missionBook.showModal();
+  renderMissions();
+  loadMissionClaims();
+};
+$('missionClose').onclick = () => missionBook.close();
+$('missionClaim').onclick = async () => {
+  const mission = claimedMissions + 1;
+  if (claimingMission || !metMayor || mission > garden.missions.completed) return;
+  if (!net.ok) { $('missionStatus').textContent = '联网后可以领取金币。'; return; }
+  claimingMission = true;
+  renderMissions();
+  try {
+    const { data, error } = await getSupabase().rpc('claim_homestead_mission_reward', { mission });
+    if (error || !data || data.claimed < mission) throw new Error('claim_failed');
+    applyMissionClaims(data.claimed);
+    $('missionStatus').textContent = data.coins ? `已领取 ${data.coins} 枚网站金币。` : '这项任务的金币已经到账。';
+  } catch {
+    $('missionStatus').textContent = '暂时没领到金币，请稍后重试。';
+  } finally {
+    claimingMission = false;
+    renderMissions();
+  }
+};
+garden.on(event => { if (event === 'mission') renderMissions(); });
+renderMissions();
+loadMissionClaims();
 const giftDialog = $('playerGift'), giveButton = $('givePlayerGift');
 let giftTarget = null;
 const playerGifts = net.ok ? createPlayerGifts({
@@ -1266,7 +1332,7 @@ const playerGifts = net.ok ? createPlayerGifts({
   })(),
 }) : null;
 function nearestGiftPlayer() {
-  if (!playerGifts || overview || sleeping || shopOpen || chestOpen || $('mayorVisit').open || $('powerMeter').open) return null;
+  if (!playerGifts || overview || sleeping || shopOpen || chestOpen || $('mayorVisit').open || $('powerMeter').open || missionBook.open) return null;
   let nearest = null, limit = 3.5;
   neighbors.forEachOnline((id, name, pos) => {
     const distance = pos.distanceTo(player.pos);
@@ -1398,7 +1464,7 @@ const TP_MIN = 50;
 const plazaAngle = Math.atan2(ROAD_SPAWN.x, ROAD_SPAWN.z);
 const petStore = shops.find(store => store.kind === 'pet');
 function teleport(destination) {
-  if (sleeping || chestOpen || shopOpen || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('nameUI').classList.contains('show')) return;
+  if (sleeping || chestOpen || shopOpen || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open || $('nameUI').classList.contains('show')) return;
   if (destination === 'home' && !metMayor) return toast('🏛️ 先去镇政府找镇长领一块空地');
   const testStream = destination === 'stream';
   if (testStream && ME?.profile?.role !== 'admin') return;
@@ -2321,7 +2387,7 @@ function step(dt) {
   if (keys.KeyA || keys.ArrowLeft) mx -= 1;
   if (keys.KeyD || keys.ArrowRight) mx += 1;
   if (joy.id !== null) { mx = joy.x; my = joy.y; }
-  if (chestOpen || shopOpen || sleeping || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open) mx = my = 0;
+  if (chestOpen || shopOpen || sleeping || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) mx = my = 0;
   const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
   // 体力：用光了走得很慢、跑不动、跳不起来；快用光时也跑不快
   const tired = stamina.empty, running = (keys.ShiftLeft || keys.ShiftRight) && !tired;
