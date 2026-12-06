@@ -702,6 +702,7 @@ function doAction() {
   if (chestOpen) return closeChest();
   if (!nearBed && nearShop) return openShop(nearShop.kind);
   if (!nearBed && nearGate) { toast(gateAct(nearGate, selItem())); return renderBag(); }
+  if (!nearBed && nearVisitorDoor) return openNeighborDoor(nearVisitorDoor);
   if (!nearBed && nearHouse) {
     const r = house.act(nearHouse, selItem(), garden.bag);
     if (r?.doorChanged && metMayor) publishMe();
@@ -1203,9 +1204,39 @@ function publishMe() {
   return pendingPublication;
 }
 async function pullNeighbors() { const rows = await net.states(); if (rows) neighbors.sync(rows); }
+let openingNeighborDoor = false, checkingVisitorDoors = false;
+async function openNeighborDoor(home) {
+  const state = home.house.snapshot();
+  if (state.locked) return toast('🔒 屋主把房门锁上了。');
+  if (state.open || openingNeighborDoor) return;
+  openingNeighborDoor = true;
+  try {
+    const result = await net.openVisitorDoor(home.uid);
+    if (!result) return toast('🚪 暂时无法开门，请稍后再试。');
+    home.house.syncPublic(result);
+    if (!result.locked && result.open) neighbors.applyVisitorDoor(home.uid, result.at);
+    toast(home.house.snapshot().locked ? '🔒 屋主把房门锁上了。' : '🚪 邻居家的门打开了。');
+  } finally { openingNeighborDoor = false; }
+}
+async function pullVisitorDoors() {
+  if (checkingVisitorDoors) return;
+  checkingVisitorDoors = true;
+  try {
+    const openings = await net.visitorOpenings();
+    if (!openings) return;
+    for (const { owner_id, revision } of openings) {
+      if (owner_id === net.id) {
+        if (metMayor && house.acceptVisitor(revision)) publishMe();
+      } else {
+        neighbors.applyVisitorDoor(owner_id, revision);
+      }
+    }
+  } finally { checkingVisitorDoors = false; }
+}
 const live = net.presence(p => neighbors.onPos(p));
 if (net.ok) {
-  loose.syncVillage(); setInterval(() => loose.syncVillage(), 2200);
+  loose.syncVillage(); pullVisitorDoors();
+  setInterval(() => { loose.syncVillage(); pullVisitorDoors(); }, 2200);
   if (metMayor && assignments && !mine) net.claim(homeIdx).then(ok => { if (ok) publishMe(); });
   pullNeighbors(); readInbox();
   setInterval(pullNeighbors, 20000); setInterval(readInbox, 10000); setInterval(() => { if (metMayor) publishMe(); }, 20000);
@@ -1218,7 +1249,7 @@ const mapMarks = new THREE.Group(); mapMarks.visible = false; scene.add(mapMarks
 function mapLabel(text, bg, fg, w = 64) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 136; const x = c.getContext('2d');
   x.fillStyle = bg; x.beginPath(); x.roundRect(6, 6, 500, 124, 60); x.fill(); x.lineWidth = 10; x.strokeStyle = '#ffffff'; x.stroke();
-  x.fillStyle = fg; x.font = 'bold 64px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 256, 72);
+  x.fillStyle = fg; x.font = 'bold 64px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 256, 72, 456);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false })); s.scale.set(w, w * 136 / 512, 1); s.renderOrder = 20; mapMarks.add(s); return s;
 }
@@ -1227,7 +1258,13 @@ const dogMark = mapLabel('🐾 小狗', '#368987', '#ffffff', 38);
 const meRing = new THREE.Mesh(new THREE.RingGeometry(5, 8, 32), new THREE.MeshBasicMaterial({ color: 0xe8473e, depthTest: false, transparent: true }));
 meRing.rotation.x = -Math.PI / 2; meRing.renderOrder = 19; mapMarks.add(meRing);
 mapLabel('💧 村西小河', '#d8f5f3', '#164752', 48).position.set(streamAccess.x, 26, streamAccess.z);
-const homeMark = mapLabel('🏡 我的空地', '#f5b800', '#3a2a00', 80); homeMark.position.set(homePlot.x, 50, homePlot.z);
+const plotMarks = visiblePlots.map(plot => ({ plot, label: '', sprite: null }));
+const onlineMarks = new Map();
+function removeMapLabel(sprite) {
+  mapMarks.remove(sprite);
+  sprite.material.map.dispose();
+  sprite.material.dispose();
+}
 { const g = new THREE.Group(); g.position.set(homePlot.x, 1.5, homePlot.z); g.rotation.y = homePlot.rot; mapMarks.add(g);
   const m = new THREE.MeshBasicMaterial({ color: 0xf5b800, depthTest: false }), S = homePlot.size, T = 3.5;
   [[0, S / 2, S + T, T], [0, -S / 2, S + T, T], [S / 2, 0, T, S + T], [-S / 2, 0, T, S + T]].forEach(([x, z, w, d]) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, .5, d), m); b.position.set(x, 0, z); b.renderOrder = 19; g.add(b); }); }
@@ -1235,6 +1272,33 @@ const homeMark = mapLabel('🏡 我的空地', '#f5b800', '#3a2a00', 80); homeMa
 function updateMap(t) {
   mapMarks.visible = overview; $('mapTip').classList.toggle('show', overview);
   if (!overview) return;
+  for (const marker of plotMarks) {
+    const own = marker.plot === homePlot && metMayor;
+    const name = own ? net.name : neighbors.lotName(marker.plot.id - 1);
+    const label = name ? `${name}的菜地` : '空菜地';
+    if (label === marker.label) continue;
+    if (marker.sprite) removeMapLabel(marker.sprite);
+    marker.label = label;
+    marker.sprite = mapLabel(label, own ? '#f5b800' : name ? '#e6efdc' : '#f0ecd9', '#26382b', 46);
+    marker.sprite.position.set(marker.plot.x, 42, marker.plot.z);
+  }
+  const visiblePlayers = new Set();
+  neighbors.forEachOnline((id, name, pos) => {
+    visiblePlayers.add(id);
+    let mark = onlineMarks.get(id);
+    if (!mark || mark.name !== name) {
+      if (mark) removeMapLabel(mark.sprite);
+      mark = { name, sprite: mapLabel('● ' + name, '#285881', '#ffffff', 37) };
+      mark.sprite.renderOrder = 23;
+      onlineMarks.set(id, mark);
+    }
+    mark.sprite.position.set(pos.x, 65, pos.z);
+  });
+  for (const [id, mark] of onlineMarks) {
+    if (visiblePlayers.has(id)) continue;
+    removeMapLabel(mark.sprite);
+    onlineMarks.delete(id);
+  }
   dogMark.visible = dog.has;
   dogMark.position.set(dog.pos.x, 42, dog.pos.z);
   meMark.position.set(player.pos.x, 70, player.pos.z); meRing.position.set(player.pos.x, 1, player.pos.z);
@@ -2011,7 +2075,7 @@ function gateAct(g, item) {
   if (g.locked) return `🔒 ${nm}锁着 —— 选中 🔑 钥匙再按 E`;
   return g.toggle() ? `🚪 ${nm}开了` : `🚪 ${nm}关上了`;
 }
-let nearBox = false, nearHouse = null, chestOpen = false, drag2 = null, boxName = 'chest';
+let nearBox = false, nearHouse = null, nearVisitorDoor = null, chestOpen = false, drag2 = null, boxName = 'chest';
 const BOX_TITLE = { chest: '📦 我的箱子', get cabinet() { return `🗄️ 柜子（${HOUSE_NAMES[house.level]} · ${house.cabinet.cap} 格）`; }, safe: '🔐 保险箱（12 格）' };
 function cellHTML(c, i, sl) {
   if (!sl) return `<div class="slot" data-c="${c}" data-i="${i}"></div>`;
@@ -2295,6 +2359,7 @@ renderer.setAnimationLoop(() => {
   nearBed = overview ? null : garden.nearest(player.pos.x, player.pos.z, player.pos.y);
   nearBox = !overview && !nearBed && garden.nearChest(player.pos.x, player.pos.z);
   nearHouse = !overview && !nearBed ? house.nearThing(player.pos) : null;
+  nearVisitorDoor = !overview && !sleeping && !nearBed && !nearHouse ? neighbors.nearDoor(player.pos) : null;
   nearShop = !overview && !nearBed ? shops.find(s => s.near(player.pos)) || false : false;
   nearGate = overview || nearBed ? null : allGates().map(g => [g, g.dist(player.pos.x, player.pos.z) - (g === homeGate ? .8 : 0)]).filter(([, d]) => d < 1.9).sort((a, b) => a[1] - b[1]).map(([g]) => g)[0] || null;
   if (nearGate) { nearBox = false; nearHouse = null; nearShop = false; }
@@ -2343,6 +2408,14 @@ renderer.setAnimationLoop(() => {
   else if (nearBed) { const a = garden.plan(nearBed, selItem()); pr.innerHTML = `<b>${a.kind ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${a.label}</b><span>${garden.describe(nearBed)}</span>`; pr.classList.toggle('dim', !a.kind); pr.classList.add('show'); $('actBtn').textContent = a.label.replace(/^\S+\s/, '').replace(/（.*）/, ''); $('actBtn').classList.add('show'); }
   else if (nearGate && !chestOpen && !shopOpen) { const d = gateInfo(nearGate, selItem()); pr.innerHTML = `<b>${d.can ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${d.label}</b><span>${d.sub}</span>`; pr.classList.toggle('dim', !d.can); pr.classList.add('show'); $('actBtn').textContent = d.label.replace(/^\S+\s/, ''); $('actBtn').classList.toggle('show', d.can); }
   else if (nearShop && !shopOpen) { const S = SHOPS[nearShop.kind]; pr.innerHTML = `<b>${isTouch ? '点按钮 · ' : 'E · '}${S.icon} 进${S.name}</b><span>${S.desc}</span>`; pr.classList.remove('dim'); pr.classList.add('show'); $('actBtn').textContent = '进' + S.name; $('actBtn').classList.add('show'); }
+  else if (nearVisitorDoor && !chestOpen && !shopOpen) {
+    const door = nearVisitorDoor.house.snapshot();
+    pr.textContent = door.locked ? '🔒 邻居家的门锁上了' : door.open ? '🚪 房门开着，可以进屋' : '🚪 ' + (isTouch ? '点按钮开门' : '按 E 开门');
+    pr.classList.toggle('dim', door.locked);
+    pr.classList.add('show');
+    $('actBtn').textContent = '开门';
+    $('actBtn').classList.toggle('show', !door.locked && !door.open);
+  }
   else if (nearHouse && !chestOpen) { const d = house.describe(nearHouse, selItem()); pr.innerHTML = `<b>${d.can ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${d.label}</b><span>${d.sub}</span>`; pr.classList.toggle('dim', !d.can); pr.classList.add('show'); $('actBtn').textContent = d.label.replace(/^\S+\s/, ''); $('actBtn').classList.toggle('show', d.can); }
   else if (nearBox && !chestOpen) { pr.innerHTML = `<b>${isTouch ? '点按钮 · ' : 'E · '}📦 打开箱子</b><span>把背包里的东西放进箱子，或者拿出来</span>`; pr.classList.remove('dim'); pr.classList.add('show'); $('actBtn').textContent = '打开箱子'; $('actBtn').classList.add('show'); }
   else if (sleeping) { pr.innerHTML = `<b>💤 正在${sleeping.name}上睡觉</b><span>体力每分钟 +${Math.round(sleeping.rate * 60)} · 按 E 或走路起床</span>`; pr.classList.remove('dim'); pr.classList.add('show'); $('actBtn').textContent = '起床'; $('actBtn').classList.add('show'); }

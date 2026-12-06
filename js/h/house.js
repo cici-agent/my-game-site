@@ -678,7 +678,18 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     get level() { return st.level; },
   };
   build();
-  return { snapshot, syncPublic, addPowerCredit, creditText, update, collide, inside, groundAt, floorOf, nearThing, describe, act, cabinet, safe, persist, debug,
+  return { snapshot, syncPublic,
+    acceptVisitor(revision) {
+      if (display || st.doors.lock || st.doors.front || st.doorAt !== revision) return false;
+      st.doors.front = true;
+      doorChanged();
+      return true;
+    },
+    nearDoor(pos) {
+      const [x, z] = toLocal(pos.x, pos.z);
+      return floorOf(pos.y) === 0 && Math.hypot(x - L.door.x, z - L.D) < 1.8;
+    },
+    addPowerCredit, creditText, update, collide, inside, groundAt, floorOf, nearThing, describe, act, cabinet, safe, persist, debug,
     greenhouseBeds: () => greenhousePlanters,
     get level() { return st.level; }, get name() { return HOUSE_NAMES[st.level]; },
     doorWorld: () => toWorld(L.door.x, L.D + 1.4) };

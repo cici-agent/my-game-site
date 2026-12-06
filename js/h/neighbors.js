@@ -24,6 +24,16 @@ export function createNet(me) {
       if (!ok) return []; const r = await q(sb.from('homestead_events').select('id,actor_id,kind,bed,n,created_at').eq('owner_id', id).order('id'));
       const rows = r.data || []; if (rows.length) await q(sb.from('homestead_events').delete().in('id', rows.map(x => x.id))); return rows;
     },
+    async visitorOpenings() {
+      if (!ok) return null;
+      const r = await q(sb.from('homestead_visitor_doors').select('owner_id,revision'));
+      return r.error ? null : r.data;
+    },
+    async openVisitorDoor(owner) {
+      if (!ok) return null;
+      const r = await q(sb.rpc('open_homestead_visitor_door', { door_owner: owner }));
+      return r.error ? null : r.data;
+    },
     looseNetwork: ok ? {
       id,
       async list() {
@@ -91,7 +101,16 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
     e.garden.dispose(); e.garden = createGarden({ scene: e.g, plot: e.plot, side: e.side, daylight, remote: EMPTY() });
     if (e.sign) scene.remove(e.sign); if (e.guard) scene.remove(e.guard.m.root); e.sign = e.guard = null;
     e.house.syncPublic(null);
-    homes.delete(e.uid); e.uid = null; e.stamp = null;
+    homes.delete(e.uid); e.uid = null; e.name = ''; e.stamp = null; e.visitorRevision = null;
+  }
+  function syncHouse(home, state) {
+    home.house.syncPublic(home.visitorRevision === state.at && !state.locked ? { ...state, open: true } : state);
+  }
+  function applyVisitorDoor(owner, revision) {
+    const home = homes.get(owner);
+    if (!home) return;
+    home.visitorRevision = revision;
+    syncHouse(home, home.house.snapshot());
   }
   function sync(rows) {
     const seen = new Set();
@@ -99,7 +118,7 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
       const e = lots[r.plot_index]; if (!e) continue;
       seen.add(r.user_id);
       if (e.uid && e.uid !== r.user_id) vacate(e);
-      if (r.garden?.house) e.house.syncPublic(r.garden.house);
+      if (r.garden?.house) syncHouse(e, r.garden.house);
       if (e.uid === r.user_id && (e.stamp === r.updated_at || (hold.get(r.user_id) || 0) > Date.now())) { e.name = r.name || e.name; continue; }
       e.garden.dispose(); e.garden = createGarden({ scene: e.g, plot: e.plot, side: e.side, daylight, remote: r.garden || EMPTY() });
       e.name = r.name || '邻居'; e.uid = r.user_id; e.stamp = r.updated_at;
@@ -114,9 +133,10 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
   function onPos(p) {
     if (!p?.id || p.id === myId) return;
     const home = homes.get(p.id);
-    if (p.house && home?.idx === p.plot) home.house.syncPublic(p.house);
+    if (p.house && home?.idx === p.plot) syncHouse(home, p.house);
     let o = others.get(p.id);
     if (!o) { const av = buildAvatar('farmer'); scene.add(av.root); const tag = label(p.name || '玩家', '#2f4f8f'); tag.position.y = 2.6; av.root.add(tag); o = { av, tag, to: new THREE.Vector3(p.x, p.y || 0, p.z), face: p.face || 0, last: 0 }; av.root.position.copy(o.to); others.set(p.id, o); }
+    o.name = p.name || '玩家';
     o.to.set(p.x, p.y || 0, p.z); o.face = p.face || 0; o.last = performance.now(); o.plot = p.plot;
   }
   function update(dt, player) {
@@ -159,7 +179,18 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
   }
   function nearBed(p) { for (const h of homes.values()) { const bd = h.garden.nearest(p.x, p.z); if (bd) return { h, bd, i: h.garden.beds.indexOf(bd) }; } return null; }
   return {
-    sync, onPos, update, collide, nearBed, homes,
+    sync, onPos, update, collide, nearBed, homes, applyVisitorDoor,
+    nearDoor(pos) {
+      for (const home of homes.values()) if (home.house.nearDoor(pos)) return home;
+      return null;
+    },
+    lotName(index) { return lots[index]?.name || ''; },
+    forEachOnline(visit) {
+      const now = performance.now();
+      for (const [id, player] of others) {
+        if (now - player.last < 10000) visit(id, player.name, player.av.root.position);
+      }
+    },
     groundAt(pos) {
       let height = 0;
       for (const home of homes.values()) {
