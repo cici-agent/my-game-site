@@ -190,6 +190,7 @@
   #mayorCoins { width: 5em; }
   #mayorVisit form { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
   #mayorVisit select { max-width: 65%; }
+  #mayorVisit #mayorUpgrade { width: 100%; max-width: 100%; margin-bottom: 6px; }
   #powerMeter input { width: 7em; }
   #powerMeter input, #powerMeter button { font: inherit; padding: 7px; }
   #missionToggle { position: fixed; right: 14px; top: calc(var(--top-h) + 45px); z-index: 10; padding: 7px 12px; background: #fff6df; color: #392a19; border: 1px solid #a79173; border-radius: 16px; cursor: pointer; }
@@ -272,6 +273,12 @@
     <h3 id="mayorShopTitle">镇政府商店</h3>
     <button id="mayorBuyCover" type="button">买遮雨盆</button>
     <p id="mayorShopStatus" role="status"></p>
+  </section>
+  <section aria-labelledby="mayorUpgradeTitle">
+    <h3 id="mayorUpgradeTitle">建筑和围栏升级</h3>
+    <select id="mayorUpgrade" aria-label="选择要升级的建筑或围栏"></select>
+    <button id="mayorUpgradeBuy" type="button" disabled>确认升级</button>
+    <p id="mayorUpgradeStatus" role="status"></p>
   </section>
   <section id="mayorErrand" aria-labelledby="mayorErrandTitle">
     <strong id="mayorErrandTitle">村长委托</strong>

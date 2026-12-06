@@ -675,7 +675,7 @@ function selItem() { if (sel < TOOLS.length) return TOOLS[sel].key; const sl = g
 function select(i) { if (i < 0 || i >= hotbarLen()) return; sel = i; renderBag(); const it = selItem(); toast(it ? (sel < TOOLS.length ? TOOLS[sel].name : itemInfo(it).name) : '空格子'); }
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2000); }
 function doAction() {
-  if ($('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
+  if ($('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
   if (sleeping) return wakeUp();
   if (!overview && !shopOpen && !chestOpen && christmas.near(player.pos)) {
     const date = christmasDate(), record = garden.christmas;
@@ -705,7 +705,6 @@ function doAction() {
   if (!shopOpen && !chestOpen && !nearBed && coopAction()) return renderBag();
   if (!shopOpen && !chestOpen && !nearBed && ranchAction()) return renderBag();
   if (!shopOpen && !chestOpen && !nearBed && pondAction()) return renderBag();
-  if (!shopOpen && !chestOpen && !nearBed && !nearGate && fenceAction()) return renderBag();
   if (shopOpen) return closeShop();
   if (chestOpen) return closeChest();
   if (!nearBed && nearShop) return openShop(nearShop.kind);
@@ -769,7 +768,7 @@ function coopPrompt(it) {
   if (b && it === 'knife') return { label: killT > performance.now() && killB === b ? '⚠️ 再按一次 E：确定杀掉' : (b.baby ? '🔪 杀小鸡（得到 1 块鸡肉）' : '🔪 杀鸡（得到 2 块鸡肉）'), sub: '杀掉就没有了 · 鸡肉能吃（体力 +15）也能卖', can: true };
   if (b) return { label: b.baby ? '🐣 摸摸小鸡' : '🐔 摸摸母鸡', sub: b.baby ? '小鸡 20 分钟长成母鸡' : '吃饱了才会下蛋', can: true };
   if (coop.nearCoop(player.pos)) { const nx = coop.nextLevel();
-    return nx ? { label: `🐔 升级鸡舍：${nx.name}（${nx.price} 菜币）`, sub: `现在 ${coop.lv} 级 ${coop.name} · 住了 ${coop.count} / ${coop.cap} 只 · 升级后能住 ${nx.cap} 只`, can: true }
+    return nx ? { label: `🐔 ${coop.name} · ${coop.count} / ${coop.cap} 只`, sub: `去镇政府找镇长升级，升级后能住 ${nx.cap} 只`, can: false }
               : { label: `🐔 ${coop.name}（最高级）`, sub: `住了 ${coop.count} / ${coop.cap} 只 · 偶尔下金蛋 🌟`, can: false }; }
   return null;
 }
@@ -792,9 +791,6 @@ function coopAction() {
     killT = 0; const meat = coop.kill(b); let got = 0; for (let i = 0; i < meat; i++) if (garden.bag.add('chicken_meat', 1) || garden.chest.add('chicken_meat', 1)) got++;
     toast(`🍗 得到 ${got} 块鸡肉`); stamina.use('work'); return true; }
   if (b) { coop.pet(b); toast(b.baby ? '🐣 叽叽叽～' : '🐔 咯咯哒～'); return true; }
-  if (coop.nearCoop(player.pos)) { const nx = coop.nextLevel(); if (!nx) return false;
-    if (!garden.wallet.spend(nx.price)) { toast(`菜币不够：要 ${nx.price}`); return true; }
-    coop.upgrade(); renderMoney(); toast(`🐔 鸡舍升级成 ${nx.name}！能住 ${nx.cap} 只`); return true; }
   return false;
 }
 // ---------- 🐄🐑 牛棚、羊圈：挤奶、剪羊毛、喂草料、摸摸、杀、升级 ----------
@@ -814,7 +810,7 @@ function ranchPrompt(it) {
     if (r.nearTrough(player.pos)) return r.canFeed(it) ? (r.feed >= r.FEED_MAX ? { label: '🌿 食槽满了', sub: '', can: false } : { label: `🌿 把${itemInfo(it).name}倒进食槽`, sub: `现在 ${r.feed} / ${r.FEED_MAX} 份`, can: true })
       : { label: `🌿 食槽：${r.feed} / ${r.FEED_MAX} 份`, sub: { cow: '草料 / 生菜 / 胡萝卜 / 玉米', sheep: '草料 / 生菜 / 胡萝卜 / 玉米', pig: '草料 / 土豆 / 南瓜 / 胡萝卜 / 玉米 / 生菜', duck: '鸡饲料 / 生菜 / 玉米 / 种子' }[r.kind] + ' 选中按 E 倒进去', can: false };
     if (r.nearHome(player.pos)) { const nx = r.next();
-      return nx ? { label: `${ic} 升级成${nx.name}（${nx.price} 菜币）`, sub: `现在 ${r.lv} 级 ${r.homeName} · 住了 ${r.count} / ${r.cap} · 升级后能住 ${nx.cap}`, can: true }
+      return nx ? { label: `${ic} ${r.homeName} · ${r.count} / ${r.cap} 只`, sub: `去镇政府找镇长升级，升级后能住 ${nx.cap} 只`, can: false }
                 : { label: `${ic} ${r.homeName}（最高级）`, sub: `住了 ${r.count} / ${r.cap}`, can: false }; }
   }
   return null;
@@ -837,9 +833,6 @@ function ranchAction() {
       if (a && a.ready) return false;
       r.pet(b); toast(K.sound); return true; }
     if (r.nearTrough(player.pos) && r.canFeed(it)) { const v = r.addFeed(it); if (v < 0) { toast('🌿 食槽装不下了'); return true; } garden.bag.take(it); toast(`🌿 倒进食槽了（${r.feed} / ${r.FEED_MAX} 份）`); return true; }
-    if (r.nearHome(player.pos)) { const nx = r.next(); if (!nx) return false;
-      if (!garden.wallet.spend(nx.price)) { toast(`菜币不够：要 ${nx.price}`); return true; }
-      r.upgrade(); renderMoney(); toast(`升级成${nx.name}了！能住 ${nx.cap} 只`); return true; }
   }
   return false;
 }
@@ -869,34 +862,18 @@ function cookAction() {
   garden.bag.take(it); c.start(it); toast(`🔥 开始做${itemInfo(RECIPES[it]).name}（${c.S.time} 秒）`); stamina.use('work'); return true;
 }
 // ---------- 🐟 鱼塘：挖鱼塘、撒鱼食、用渔网捞、升级、拆 ----------
-function fencePrompt(it) {
-  // 用户找不到升级栅栏：走到栅栏旁边，不管拿着什么都会提示（要按两次 E 确认，免得按错花了菜币）
+function fencePrompt() {
   if (nearGate) return null;
   if (nearHomeFence(player.pos)) {
-    const F = FENCE_LV[fenceLv], nx = FENCE_LV[fenceLv + 1];
-    if (!nx) return { label: `🧱 ${F.name}（最高级）`, sub: `${F.h} 米高，谁也跳不过去`, can: false };
-    if (fenceUpT > performance.now() && fenceUpWhat === 'home') return { label: `⚠️ 再按一次 E：花 ${nx.price} 菜币升级成${nx.name}`, sub: `${nx.h} 米高${fenceLv + 1 === 3 ? '，跳不过去' : '，更难跳过去'}`, can: true };
-    return { label: `🧱 升级栅栏：${nx.name}（${nx.price} 菜币）`, sub: `现在是${F.name}（${F.h} 米）→ ${nx.h} 米高${fenceLv + 1 === 3 ? '，跳不过去' : '，更难跳过去'}`, can: true };
+    const current = FENCE_LV[fenceLv];
+    return { label: `🧱 宅地围栏 · ${current.name}`, sub: FENCE_LV[fenceLv + 1] ? '去镇政府找镇长加高围栏' : '已达最高级', can: false };
   }
-  // 菜园、鸡舍、牧场的栅栏（用户说：菜园栏杆、动物栏杆也要能升级）
-  const e = ENCLOSURES().find(x => x.nearFence(player.pos)); if (!e) return null;
-  const lv = e.fenceLv, F = PEN_FENCE[lv], nx = PEN_FENCE[lv + 1];
-  if (!nx) return { label: `🧱 ${e.fenceName}：${F.name}（最高级）`, sub: '跳不过去', can: false };
-  if (fenceUpT > performance.now() && fenceUpWhat === e) return { label: `⚠️ 再按一次 E：花 ${e.fencePrice[lv + 1]} 菜币升级`, sub: `${e.fenceName}升级成${nx.name}${lv + 1 === 3 ? '，跳不过去' : '，更高、更难跳'}`, can: true };
-  return { label: `🧱 升级${e.fenceName}：${nx.name}（${e.fencePrice[lv + 1]} 菜币）`, sub: `现在是${F.name} · 升级后${lv + 1 === 3 ? '跳不过去' : '更高、更难跳过去'}`, can: true };
+  const enclosure = enclosures().find(entry => entry.nearFence(player.pos));
+  if (!enclosure) return null;
+  const level = enclosure.fenceLv;
+  return { label: `🧱 ${enclosure.fenceName} · ${PEN_FENCE[level].name}`, sub: PEN_FENCE[level + 1] ? '去镇政府找镇长加高围栏' : '已达最高级', can: false };
 }
-let fenceUpT = 0, fenceUpWhat = null;
-const ENCLOSURES = () => [garden, coop, cows, sheep, pigs, ducks];
-function fenceAction() {
-  let what = null, price = 0, name = '';
-  if (nearHomeFence(player.pos)) { const nx = FENCE_LV[fenceLv + 1]; if (!nx) return false; what = 'home'; price = nx.price; name = nx.name; }
-  else { const e = ENCLOSURES().find(x => x.nearFence(player.pos)); if (!e) return false; const nx = PEN_FENCE[e.fenceLv + 1]; if (!nx) return false; what = e; price = e.fencePrice[e.fenceLv + 1]; name = nx.name; }
-  if (!(fenceUpT > performance.now() && fenceUpWhat === what)) { fenceUpT = performance.now() + 3000; fenceUpWhat = what; toast(`🧱 3 秒内再按一次 E：花 ${price} 菜币升级成${name}`); return true; }
-  fenceUpT = 0;
-  if (!garden.wallet.spend(price)) { toast(`菜币不够：要 ${price}`); return true; }
-  if (what === 'home') { fenceLv++; applyFence(); applyFenceGates(); } else what.upgradeFence();
-  renderMoney(); toast(`🧱 ${what === 'home' ? '栅栏' : what.fenceName}升级成${name}了！`); return true;
-}
+const enclosures = () => [garden, coop, ...RANCHES];
 
 
 
@@ -1100,10 +1077,83 @@ $('mayorBuyCover').onclick = () => {
   status.textContent = '遮雨盆已放入背包。选中它到菜地旁按 E 安装，可罩住 9 格。站在棚下的菜地旁，选空手按 E 可取下。';
   renderBag(); renderMoney(); refreshVisit();
 };
+const HOUSE_UPGRADE_PRICES = { 2: 120, 3: 260, 4: 500, 5: 850 };
+function mayorUpgrades() {
+  const offers = new Map();
+  function offer(id, name, level, next, price, apply) {
+    if (next) offers.set(id, { name, level, next, price, apply });
+  }
+  const houseLevel = house.level + 1;
+  offer('house', '住宅', house.level, HOUSE_NAMES[houseLevel], HOUSE_UPGRADE_PRICES[houseLevel], () => {
+    house.upgrade();
+    garden.setGreenhouse(house.greenhouseBeds());
+  });
+  if (dog.kennel) {
+    const level = dog.kennel.lv;
+    const next = KENNEL_UP(level);
+    offer('kennel', '狗屋', level, next?.name, next?.price, () => dog.setKennelLevel(level + 1));
+  }
+  if (coop.built) {
+    const next = coop.nextLevel();
+    offer('coop', '鸡舍', coop.lv, next?.name, next?.price, () => coop.upgrade());
+  }
+  for (const ranch of RANCHES) {
+    if (!ranch.built) continue;
+    const next = ranch.next();
+    offer(ranch.kind, ranch.K.home[1], ranch.lv, next?.name, next?.price, () => ranch.upgrade());
+  }
+  if (pond.built) {
+    const next = pond.next();
+    offer('pond', '鱼塘', pond.lv, next?.name, next?.up, () => pond.upgrade());
+  }
+  const nextFence = FENCE_LV[fenceLv + 1];
+  offer('home-fence', '宅地围栏', fenceLv, nextFence?.name, nextFence?.price, () => {
+    fenceLv++;
+    applyFence();
+    applyFenceGates();
+  });
+  enclosures().forEach((enclosure, i) => {
+    if (enclosure.built === false) return;
+    const level = enclosure.fenceLv;
+    offer(`fence-${i}`, enclosure.fenceName, level, PEN_FENCE[level + 1]?.name,
+      enclosure.fencePrice[level + 1], () => enclosure.upgradeFence());
+  });
+  return offers;
+}
+function renderMayorUpgrades() {
+  const select = $('mayorUpgrade');
+  const offers = mayorUpgrades();
+  select.replaceChildren(new Option(offers.size ? '选择要升级的项目' : '没有可升级的项目', ''));
+  for (const [id, entry] of offers) {
+    select.add(new Option(`${entry.name}：${entry.level} → ${entry.level + 1} 级 · ${entry.price} 菜币`, id));
+  }
+  select.disabled = !offers.size;
+  $('mayorUpgradeBuy').disabled = true;
+}
+$('mayorUpgrade').onchange = () => {
+  const entry = mayorUpgrades().get($('mayorUpgrade').value);
+  $('mayorUpgradeStatus').textContent = entry ? `费用 ${entry.price} 菜币 · 持有 ${garden.wallet.get()} 菜币` : '';
+  $('mayorUpgradeBuy').disabled = !entry;
+};
+$('mayorUpgradeBuy').onclick = () => {
+  if (!$('mayorVisit').open || !metMayor || !mayor.near(player.pos)) return;
+  const entry = mayorUpgrades().get($('mayorUpgrade').value);
+  if (!entry) return renderMayorUpgrades();
+  const status = $('mayorUpgradeStatus');
+  if (!garden.wallet.spend(entry.price)) {
+    status.textContent = `菜币不足，需要 ${entry.price} 菜币。`;
+    return;
+  }
+  entry.apply();
+  renderMoney();
+  publishMe();
+  renderMayorUpgrades();
+  status.textContent = `${entry.name}已升到 ${entry.level + 1} 级（${entry.next}）。`;
+};
 $('mayorClose').onclick = () => $('mayorVisit').close();
 function mayorPrompt() {
   if (!mayor.near(player.pos)) return null;
-  return metMayor ? { label: '🏛️ 拜访村长', sub: '聊天、送礼或查看委托', can: true } : { label: '🏛️ 和镇长说话：领一块空地', sub: '镇长会分给你一块没人住的空地', can: true };
+  return metMayor ? { label: '🏛️ 拜访村长', sub: '聊天、送礼、接委托或升级建筑', can: true } : { label: '🏛️ 和镇长说话：领一块空地', sub: '镇长会分给你一块没人住的空地', can: true };
 }
 let claimingHome = false;
 function mayorAction() {
@@ -1114,6 +1164,8 @@ function mayorAction() {
     if (!mayorHistory.length) logMayorLine('assistant', garden.mayorFriendship.points >= 3 ? '又见面啦！上回播的种子，冒芽了吗？' : '来了呀，坐！今天田里怎么样？');
     $('talk').classList.remove('show');
     $('mayorShopStatus').textContent = '';
+    $('mayorUpgradeStatus').textContent = '';
+    renderMayorUpgrades();
     $('mayorVisit').showModal();
     return true;
   }
@@ -1708,7 +1760,7 @@ function pondPrompt(it) {
     return fishing.phase === 'bite' ? { label: '🎣 浮漂动了！快收杆！', sub: '现在按 E', can: true } : { label: '🎣 等鱼上钩……', sub: '浮漂动了再按 E（现在收杆什么也钓不到）', can: true }; }
   if (it === 'fishfood') return pond.food >= pond.FOOD_MAX ? { label: '🍚 鱼食够多了', sub: '', can: false } : { label: '🍚 撒一把鱼食', sub: `水里有 ${pond.food} / ${pond.FOOD_MAX} 份 · 饿着就长不大`, can: true };
   const nx = pond.next();
-  return nx ? { label: `🏞️ 升级成${nx.name}（${nx.up} 菜币）`, sub: `现在 ${pond.lv} 级 ${pond.name} · 养了 ${pond.count} / ${pond.cap} · 鱼食 ${pond.food} 份${pond.lv === 1 ? ' · 2 级才能养螃蟹' : ''}`, can: true }
+  return nx ? { label: `🏞️ ${pond.name} · ${pond.count} / ${pond.cap} 只 · 鱼食 ${pond.food} 份`, sub: `去镇政府找镇长升级${pond.lv === 1 ? '，2 级可养螃蟹' : ''}`, can: false }
             : { label: `🏞️ ${pond.name}（最高级）`, sub: `养了 ${pond.count} / ${pond.cap} · 鱼食 ${pond.food} 份 · 偶尔有金色的鱼`, can: false };
 }
 function pondAction() {
@@ -1719,9 +1771,7 @@ function pondAction() {
   if (it === 'rod') return fishAction();
   if (it === 'net') { if (!inWater) { toast('🥅 渔网要走进水里才能用；在岸上用鱼竿钓'); return true; } const k = pond.catchOne(); if (!k) { toast('🥅 还没有长大的'); return true; } if (garden.bag.add(k, 1) || garden.chest.add(k, 1)) garden.recordActivity('catch'); else { toast('🎒 背包和箱子都满了。'); return true; } toast(`🥅 捞到一只${itemInfo(k).name}！${k === 'goldfish' ? ' ✨' : ''}`); stamina.use('work'); return true; }
   if (it === 'fishfood') { if (!pond.addFood()) { toast('🍚 鱼食够多了'); return true; } garden.bag.take('fishfood'); toast(`🍚 撒了一把鱼食（${pond.food} / ${pond.FOOD_MAX}）`); return true; }
-  const nx = pond.next(); if (!nx) return false;
-  if (!garden.wallet.spend(nx.up)) { toast(`菜币不够：要 ${nx.up}`); return true; }
-  pond.upgrade(); renderMoney(); toast(`🏞️ 升级成${nx.name}了！能养 ${nx.cap} 只`); return true;
+  return false;
 }
 // ---------- 🐶 和狗互动：摸摸、喂、扔飞盘、放狗盆、加狗粮 ----------
 let kennelLvInBag = +(homesteadStorage.getItem('xcn_kennel_bag_lv') || 0);   // 收进背包的狗屋记住等级
@@ -1751,12 +1801,12 @@ function dogPrompt(it) {
   if (it === 'kennel') return dog.kennel ? { label: '🛖 你已经放了一个狗屋', sub: '狗屋放好以后就不能再挪了', can: false } : nearKennelSite(player.pos) ? { label: '🛖 把狗屋盖在这里', sub: '这块地就是专门放狗屋的地方', can: true } : { label: '🛖 狗屋要放在“狗屋的地方”', sub: '空地前面、靠菜园那边有块小木牌，走到那里再按 E', can: false };
   if (it === 'glove' && dog.nearKennel(player.pos)) return { label: demolishT > performance.now() ? '⚠️ 再按一次 E：确定拆掉狗屋' : '🔨 拆掉狗屋', sub: '拆掉就没有了，不会回到背包里', can: true };
   if (dog.nearKennel(player.pos) && !dog.near(player.pos)) { const k = dog.kennel, up = KENNEL_UP(k.lv);
-    return up ? { label: `🛖 升级狗屋：${up.name}（${up.price} 菜币）`, sub: `现在是 ${k.lv} 级 ${dog.KENNEL[k.lv].name}${dog.mode === 'sleep' ? ` · ${nm}在里面睡觉 💤` : ''}`, can: true }
+    return up ? { label: `🛖 ${k.lv} 级 ${dog.KENNEL[k.lv].name}`, sub: `去镇政府找镇长升级${dog.mode === 'sleep' ? ` · ${nm}在里面睡觉 💤` : ''}`, can: false }
               : { label: `🛖 ${dog.KENNEL[k.lv].name}（最高级）`, sub: dog.mode === 'sleep' ? `${nm}在里面睡觉 💤` : '晚上狗会回来睡觉', can: false }; }
   if (dog.near(player.pos)) {
     if (it === 'dogfood') return { label: `🦴 喂${nm}`, sub: dog.status(), can: true };
     if (it === 'frisbee') return { label: '🥏 扔飞盘', sub: `${nm}会跑去捡回来`, can: !dog.frisbeeOut };
-    if ((nearHomeFence(player.pos) && !nearGate) || pond.nearEdge(player.pos) || gateFirst) return null;   // 在栅栏、鱼塘旁边：先给升级栅栏、钓鱼让位置（狗跟得很近时也能看到）
+    if ((nearHomeFence(player.pos) && !nearGate) || pond.nearEdge(player.pos) || gateFirst) return null;   // 让围栏、鱼塘和门口的提示优先
     return { label: `🐶 摸摸${nm}`, sub: `${dog.status()} · ${dog.chained ? '被拴着（空着手走到拴它的木桩 / 狗屋门口按 E 解开）' : dog.moodText()}`, can: true };
   }
   if (it === 'frisbee') return dog.has ? { label: '🥏 扔飞盘', sub: dog.frisbeeOut ? `${nm}正在捡` : `${nm}会跑去捡回来`, can: !dog.frisbeeOut } : { label: '🥏 飞盘', sub: '先去萌宠小屋买一只小狗', can: false };
@@ -1789,9 +1839,6 @@ function dogAction() {
   if (it === 'glove' && dog.nearKennel(player.pos)) {   // 拆狗屋：要按两次 E 确认，拆掉不会回到背包（用户说的）
     if (demolishT < performance.now()) { demolishT = performance.now() + 3000; toast('⚠️ 拆掉就没有了：3 秒内再按一次 E 确定'); return true; }
     demolishT = 0; dog.takeKennel(); toast('🔨 狗屋拆掉了'); return true; }
-  if (dog.nearKennel(player.pos) && !dog.near(player.pos)) { const k = dog.kennel, up = KENNEL_UP(k.lv); if (!up) return true;
-    if (!garden.wallet.spend(up.price)) { toast(`菜币不够：要 ${up.price}`); return true; }
-    dog.setKennelLevel(k.lv + 1); if (metMayor) publishMe(); renderMoney(); toast(`🛖 狗屋升级成 ${up.name}！`); return true; }
   if (it === 'glove' && dog.nearBowl(player.pos)) { const n = dog.takeBowl(); garden.bag.add('bowl', 1); if (n) garden.bag.add('dogfood', n); toast('🥣 狗盆收起来了'); return true; }
   if (dog.near(player.pos) && !(nearHomeFence(player.pos) && !nearGate) && !pond.nearEdge(player.pos) && !gateFirst && !BIRD_ITEMS.includes(it) && it !== 'rope' && !(it === 'knife' && loose.nearest(player.pos))) { toast(dog.pet()); return true; }
   return false;
@@ -2576,7 +2623,7 @@ renderer.setAnimationLoop(() => {
   if (sleeping) { gateFirst = false; nearBed = null; nearBox = false; nearHouse = null; nearShop = false; nearGate = null; }
   const pr = $('prompt');
   const dogP = !overview && !sleeping && !chestOpen && !shopOpen ? dogPrompt(selItem()) : null;
-  const coopP = (!overview && !sleeping && !chestOpen && !shopOpen ? (christmas.near(player.pos) ? {can:true, label:'🎅 找圣诞老人', sub:'在屋檐下向屋顶招手'} : null) || mayorPrompt() || stealPrompt(selItem()) || cookPrompt(selItem()) : null) || (!gateFirst && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? birdPrompt(selItem()) || loosePrompt(selItem()) : null) || (!gateFirst && !dogP && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? coopPrompt(selItem()) || ranchPrompt(selItem()) || pondPrompt(selItem()) || fencePrompt(selItem()) : null);
+  const coopP = (!overview && !sleeping && !chestOpen && !shopOpen ? (christmas.near(player.pos) ? {can:true, label:'🎅 找圣诞老人', sub:'在屋檐下向屋顶招手'} : null) || mayorPrompt() || stealPrompt(selItem()) || cookPrompt(selItem()) : null) || (!gateFirst && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? birdPrompt(selItem()) || loosePrompt(selItem()) : null) || (!gateFirst && !dogP && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? coopPrompt(selItem()) || ranchPrompt(selItem()) || pondPrompt(selItem()) || fencePrompt() : null);
   const waterSite = !overview && !sleeping && !shopOpen && !chestOpen && selItem() === 'can'
     ? (byStream(player.pos.x, player.pos.z, 1.5) && player.pos.y < 1.5 ? 'stream' : nearTank() ? 'tank' : null)
     : null;

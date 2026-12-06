@@ -672,13 +672,24 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     saveT += dt; if (saveT > 3) { saveT = 0; persist(); }
   }
 
+  function setLevel(level) {
+    settlePower();
+    st.level = level;
+    build();
+    doorChanged();
+  }
   const debug = {
     giveCandles(bag) { const ok = bag.add('candle', 3); persist(); return ok; },
-    setLevel(l) { settlePower(); st.level = l; build(); doorChanged(); },
+    setLevel,
     get level() { return st.level; },
   };
   build();
   return { snapshot, syncPublic,
+    upgrade() {
+      if (display || !HOUSE_NAMES[st.level + 1]) return false;
+      setLevel(st.level + 1);
+      return true;
+    },
     acceptVisitor(revision) {
       if (display || st.doors.lock || st.doors.front || st.doorAt !== revision) return false;
       st.doors.front = true;
