@@ -417,7 +417,10 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     return { i, st: b, g, soilMat, ridgeMat, plantsG, bugsG, icon, iconCh: null, plants: [], bugs: [], key: null, lx: 0, lz: 0, wx: 0, wz: 0 };
   }
   const beds = st.beds.map(makeBed);
-  st.greenhouseBeds ??= Array.from({ length: 2 }, () => ({ crop: null, g: 0, phase: 'grow', plants: 2, moist: 0, bugs: 0, picks: 0 }));
+  st.greenhouseBeds ??= [];
+  while (st.greenhouseBeds.length < 4) {
+    st.greenhouseBeds.push({ crop: null, g: 0, phase: 'grow', plants: 2, moist: 0, bugs: 0, picks: 0 });
+  }
   const shelteredBeds = remote ? [] : st.greenhouseBeds.map((state, i) => {
     const bed = makeBed(state, -1 - i);
     bed.sheltered = true;

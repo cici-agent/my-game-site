@@ -311,10 +311,10 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
       const groof = new THREE.Mesh(new THREE.PlaneGeometry(gw * 2, gd * 2), glass); groof.rotation.x = -Math.PI / 2; groof.position.y = gh; gg.add(groof);
       put(tbox(gw * 2, .06, gd * 2, mt('tile'), 1.2), [0, .03, 0], null, gg);
       extraFloor.gh = { x: gx, z: gg.position.z, w: gw, d: gd };
-      greenhousePlanters = [-1.2, 1.15].map(z => {
-        const [x, wz] = toWorld(gx - side * 1.45, gg.position.z + z);
+      greenhousePlanters = [-side, side].flatMap(row => [-1.2, 1.15].map(z => {
+        const [x, wz] = toWorld(gx + row * 1.45, gg.position.z + z);
         return { x, z: wz, y: fy + .26 };
-      });
+      }));
       // 温室：前面敞开，从外面走进去；另外两面玻璃挡路
       walls.push({ ax: gx - gw, az: gg.position.z - gd, bx: gx + gw, bz: gg.position.z - gd, holes: [], y0: 0, h: gh });
       walls.push({ ax: gx - side * gw, az: gg.position.z - gd, bx: gx - side * gw, bz: gg.position.z + gd, holes: [], y0: 0, h: gh });
@@ -577,7 +577,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     if (t.kind === 'safe') return { label: '🔐 打开保险箱', sub: '保险箱：12 格 —— 别人破门也偷不走', can: true };
     if (t.kind === 'bed') return { label: `🛏️ 在${t.name}上睡觉`, sub: `睡觉回体力（${t.name}：每分钟 +${Math.round((BED_RATE[t.type] || .06) * 60)}）· 时间照常走`, can: true };
     if (t.kind === 'stove') return { label: '🍳 灶台', sub: '选中生的东西按 E 做饭', can: false };
-    if (t.kind === 'greenhouse') return { label: '🌱 温室', sub: '两只种植盆，每盆可以种两棵菜。靠近种植盆就能操作。', can: false };
+    if (t.kind === 'greenhouse') return { label: '🌱 温室', sub: '四只种植盆，每盆可以种两棵菜。靠近种植盆就能操作。', can: false };
     if (t.kind === 'powerMeter') return { label: '⚡ 给电表充值', sub: `余额 ${creditText()} 菜币 · 每盏每小时 ${POWER_RATE} 菜币`, can: true };
     if (t.kind === 'switch') return { label: roomOn(t.room) ? '💡 关灯' : '💡 开灯', sub: st.powerCredit > 0 ? `电费余额 ${creditText()} 菜币` : '电费余额为零，到门边电表充值', can: true };
     if (t.kind === 'fire') return { label: st.lights.fire ? '🔥 把壁炉的火灭掉' : '🔥 点壁炉', sub: '又亮又暖', can: true };
