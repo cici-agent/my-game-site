@@ -57,9 +57,9 @@ const SHADE_DRYING = .52, SHADE_GROWTH = .68;
 function rainMoisture(moist, seconds, intensity, limit = 1) {
   return Math.max(moist, Math.min(limit, moist + seconds * (.09 + intensity * .14)));
 }
-export function growRate(b) {
+export function growRate(b, shaded = !!b.cover) {
   const m = b.moist, w = m <= .5 ? m * 2 : m <= 1 ? 1 + (m - .5) : 1.5 - 1.2 * (m - 1) / (MOIST_MAX - 1);
-  return w * Math.max(.2, 1 - .12 * b.bugs) * (b.cover ? SHADE_GROWTH : 1);
+  return w * Math.max(.2, 1 - .12 * b.bugs) * (shaded ? SHADE_GROWTH : 1);
 }
 
 // ---------- 背包 ----------
@@ -421,6 +421,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     if (remote) gate.applyState(brokenUntil > Date.now() ? { open: true } : remoteGate, true);
     gate.setHeight(PEN_FENCE[st.fenceLv || 1].k);
     beds.forEach((bd, i) => placeBed(bd, i));
+    refreshCovers();
     // 箱子：放在空地和菜园之间、小路旁边
     const box = new THREE.Group(); box.position.set(rect.xn - side * 1.5, 0, rect.gz + 2.3); box.rotation.y = -side * Math.PI / 2; yard.add(box);
     const woodM = M(0xa0662f), darkM = M(0x6b4220), metalM = M(0xc9b27a, { metalness: .6, roughness: .4 });
@@ -436,19 +437,49 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   // ---------- 每块田：平地上一块深色的土 + 一道道垄（颜色跟着水分变）+ 5 棵菜 + 虫子 ----------
   const DRY = new THREE.Color(0xb48d5c), WET = new THREE.Color(0x3f2614), SOAK = new THREE.Color(0x1c1410);
   const coverWood = M(0x665039), coverCanvas = M(0x589795, { roughness: .83, transparent: true, opacity: .77, depthWrite: false });
-  function showRainCover(bed) {
-    if (!bed.coverModel && bed.st.cover) {
-      const cover = new THREE.Group();
-      for (const x of [-.87, .87]) for (const z of [-.87, .87]) {
-        const height = z < 0 ? 1.9 : 1.65;
-        part(cover, G.box, coverWood, [x, height / 2, z], [.055, height, .055]);
+  const coverWidth = BED_W * 3 + GAP_X * 2 + .14;
+  const coverDepth = BED_D * 3 + GAP_Z * 2 + .14;
+  const coverOwners = new Map(), shadedBeds = new Set(), coverCenters = [];
+  function coverSite(bed) {
+    const col = Math.max(1, Math.min(COLS - 2, bed.i % COLS));
+    const row = Math.max(1, Math.min(rowsOf(st.level) - 2, Math.floor(bed.i / COLS)));
+    return { center: beds[row * COLS + col], area: [-1, 0, 1].flatMap(dz =>
+      [-1, 0, 1].map(dx => beds[(row + dz) * COLS + col + dx])) };
+  }
+  function refreshCovers() {
+    coverOwners.clear();
+    shadedBeds.clear();
+    coverCenters.length = 0;
+    beds.forEach((bed, i) => {
+      if (!(i < LEVELS[st.level] && bed.st.cover)) {
+        bed.coverModel?.removeFromParent();
+        bed.coverModel = null;
+        return;
       }
-      const top = part(cover, G.box, coverCanvas, [0, 1.78, 0], [2.03, .045, 2.03], [.14, 0, 0]);
-      top.castShadow = false;
-      bed.g.add(cover);
-      bed.coverModel = cover;
-    }
-    if (bed.coverModel) bed.coverModel.visible = !!bed.st.cover;
+      const { center, area } = coverSite(bed);
+      coverCenters.push(center);
+      for (const tile of area) {
+        if (!coverOwners.has(tile)) coverOwners.set(tile, bed);
+        shadedBeds.add(tile.st);
+      }
+      if (!bed.coverModel) {
+        const cover = new THREE.Group();
+        for (const x of [-1, 1]) for (const z of [-1, 1]) {
+          const height = z < 0 ? 4.3 : 3.9;
+          part(cover, G.box, coverWood, [x * (coverWidth / 2 - .12), height / 2, z * (coverDepth / 2 - .12)], [.11, height, .11]);
+        }
+        part(cover, G.box, coverCanvas, [0, 4.1, 0], [coverWidth, .065, coverDepth], [.065, 0, 0]).castShadow = false;
+        group.add(cover);
+        bed.coverModel = cover;
+      }
+      bed.coverModel.position.set(center.lx, 0, center.lz);
+    });
+  }
+  function underCover(pos) {
+    if (!coverCenters.length || pos.y >= 3.85) return false;
+    const [x, z] = toLocal(pos.x, pos.z);
+    return coverCenters.some(center =>
+      Math.abs(x - center.lx) <= coverWidth / 2 && Math.abs(z - center.lz) <= coverDepth / 2);
   }
   function makeBed(b, i) {
     const g = new THREE.Group(); group.add(g);
@@ -521,7 +552,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     const C = CROPS[b.crop];
     let event = null;
     if (b.phase === 'grow' || b.phase === 'regrow') {
-      b.g += gs * growRate(b) * light / (b.phase === 'grow' ? C.grow : C.regrow);
+      b.g += gs * growRate(b, shadedBeds.has(b)) * light / (b.phase === 'grow' ? C.grow : C.regrow);
       if (b.g >= 1) { b.g = 1; b.phase = 'ripe'; event = 'ripe'; }
     }
     if (b.phase !== 'withered') {
@@ -557,7 +588,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       if (b.crop && b.phase !== 'withered') {
         // 一轮生长里来虫的概率 p（种下时在 40%~60% 之间随机定）→ 换算成平均多久来一只
         const C = CROPS[b.crop], cycle = b.phase === 'regrow' ? C.regrow : C.grow, p = b.bugP || .5;
-        per = cycle / -Math.log(1 - p) / Math.max(.2, growRate(b));   // 长得慢（缺水）时按实际要长的时间算
+        per = cycle / -Math.log(1 - p) / Math.max(.2, growRate(b, shadedBeds.has(b)));   // 长得慢（缺水）时按实际要长的时间算
       } else per = EMPTY_BUG;
       if (rnd() < hz(gs, per * 2.5 / (density * crowd))) { b.bugs++; events.push(['bug', b]); }
     });
@@ -576,7 +607,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   function simulateAway(list, seconds, isWatered) {
     for (let left = seconds; left > 0; left -= 60) {
       const step = Math.min(60, left);
-      list.forEach(b => stepBed(b, step, isWatered, b.cover ? SHADE_DRYING : 1));
+      list.forEach(b => stepBed(b, step, isWatered, shadedBeds.has(b) ? SHADE_DRYING : 1));
       stepBugs(list, step);
     }
   }
@@ -587,6 +618,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     simulateAway(list, watered, true);
     simulateAway(list, Math.min(2 * 86400, seconds - watered), false);
   }
+  buildYard();
   catchUp(Math.max(0, (lastWaterTick - (st.t || lastWaterTick)) / 1000), st.beds.slice(0, LEVELS[st.level]));
   const awaySeconds = Math.min(2 * 86400, Math.max(0, (lastWaterTick - (st.t || lastWaterTick)) / 1000));
   for (let left = awaySeconds; left > 0; left -= 60) {
@@ -650,11 +682,11 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       const on = bd.sheltered ? bd.g.visible : i < active; bd.g.visible = on;
       if (!on) return;
       const b = bd.st;
-      const exposed = rain && !bd.sheltered && !b.cover;
+      const shaded = shadedBeds.has(b);
+      const exposed = rain && !bd.sheltered && !shaded;
       if (exposed) b.moist = rainMoisture(b.moist, dt, rain, rainLimit);
-      const evaporation = exposed ? 0 : bd.sheltered ? 1 : drying * (b.cover ? SHADE_DRYING : 1);
+      const evaporation = exposed ? 0 : bd.sheltered ? 1 : drying * (shaded ? SHADE_DRYING : 1);
       const ev = stepBed(b, gs, !bd.sheltered && irrigating, evaporation);
-      showRainCover(bd);
       if (ev) emit(ev, bd);
       if (bd.key !== b.crop) rebuildPlants(bd);
       bd.plants.forEach((p, k) => { p.root.visible = p.tree || k < b.plants; p.set(b.g, b.phase); });
@@ -736,17 +768,17 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   const STAGE = g => g < .25 ? '发芽' : g < .6 ? '小苗' : g < 1 ? '长大中' : '成熟';
   function describe(bd) {
     const b = bd.st, wet = Math.round(b.moist * 100);
-    if (!b.crop) return `空的田 · 水分 ${wet}%` + (b.cover ? ' · 已遮雨遮阳' : '') + (b.moist > 1.02 ? '（太湿了）' : '') + (b.bugs ? ` · 有 ${b.bugs} 只虫` : '');
+    if (!b.crop) return `空的田 · 水分 ${wet}%` + (shadedBeds.has(b) ? ' · 已遮雨遮阳' : '') + (b.moist > 1.02 ? '（太湿了）' : '') + (b.bugs ? ` · 有 ${b.bugs} 只虫` : '');
     const C = CROPS[b.crop], parts = [`${C.icon} ${C.name}`];
     if (b.phase === 'withered') parts.push('已经枯萎');
     else if (b.phase === 'ripe') parts.push('成熟啦！');
     else {
-      const rate = growRate(b), total = b.phase === 'grow' ? C.grow : C.regrow;
+      const rate = growRate(b, shadedBeds.has(b)), total = b.phase === 'grow' ? C.grow : C.regrow;
       parts.push((b.phase === 'regrow' ? '又在结果 ' : STAGE(b.g) + ' ') + Math.floor(b.g * 100) + '%');
       if (rate <= 0) parts.push('太干了，不长了');
       else parts.push('还要 ' + fmt((1 - b.g) * total / rate / light / st.speed) + (light < .99 ? '（晚上长得慢）' : ''));
     }
-    if (b.cover) parts.push('已遮雨遮阳 · 土干得慢，菜也长得慢');
+    if (shadedBeds.has(b)) parts.push('已遮雨遮阳 · 土干得慢，菜也长得慢');
     parts.push(`水分 ${wet}%` + (b.moist > 1.02 ? '（水太多了，长得慢）' : ''));
     if (b.guard > 0) parts.push('🧴 喷过杀虫剂');
     if (b.plants < (bd.sheltered ? 2 : PER_BED)) parts.push(C.kind === 'tree' ? `果子被虫吃掉 ${PER_BED - b.plants} 份` : `被虫吃掉 ${PER_BED - b.plants} 棵`);
@@ -773,15 +805,15 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     const b = bd.st, a = kind ? { kind } : actionFor(bd);
     if (a.kind === 'cover') {
       if (!bag.take('rain_cover')) return { ok: false, msg: '背包里没有遮雨盆。' };
-      b.cover = true;
-      showRainCover(bd);
+      coverSite(bd).center.st.cover = true;
+      refreshCovers();
       persist();
-      return { msg: '☂️ 遮雨盆装好了。' };
+      return { msg: '☂️ 遮雨棚装好了，覆盖 9 格菜地。' };
     }
     if (a.kind === 'uncover') {
       if (!bag.add('rain_cover', 1)) return { ok: false, msg: '背包满了，先腾出地方再取下遮雨盆。' };
-      b.cover = false;
-      showRainCover(bd);
+      (b.cover ? bd : coverOwners.get(bd)).st.cover = false;
+      refreshCovers();
       persist();
       return { msg: '☀️ 遮雨盆取下了，已放回背包。' };
     }
@@ -870,11 +902,13 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   // item：'can' 水壶 / 'glove' 手套 / 'seed_xxx' 种子 / 菜 / null
   function plan(bd, item) {
     const b = bd.st;
-    if (b.cover && (!item || item === 'rain_cover')) return { kind: 'uncover', label: '☀️ 取下遮雨盆' };
+    if (coverOwners.has(bd) && (!item || item === 'rain_cover')) return { kind: 'uncover', label: '☀️ 取下遮雨盆' };
     if (item === 'rain_cover') {
       if (bd.sheltered) return { kind: null, label: '温室可以遮雨', msg: '温室已经可以遮雨。' };
-      if (b.crop && CROPS[b.crop].kind === 'tree') return { kind: null, label: '遮雨盆太矮', msg: '这个遮雨盆只能罩住矮的蔬菜。' };
-      return { kind: 'cover', label: '☂️ 装上遮雨盆' };
+      const { area } = coverSite(bd);
+      if (area.some(tile => coverOwners.has(tile))) return { kind: null, label: '这里会叠到已有的棚', msg: '请换一片没有遮雨棚的菜地。' };
+      if (area.some(tile => CROPS[tile.st.crop]?.kind === 'tree')) return { kind: null, label: '棚下不能有果树', msg: '请选择九格内没有果树的位置。' };
+      return { kind: 'cover', label: '☂️ 装上遮雨棚（9 格）' };
     }
     if (item === 'can' && st.bucket < 1) return { kind: null, label: '🪣 水桶空了', msg: '🪣 去地图上的村西小河装水。' };
     if (item === 'can') return { kind: 'water', label: bd.st.moist >= .99 ? '💧 浇水（已经很湿了，再浇会太多）' : '💧 浇水' };
@@ -891,7 +925,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     }
     if (item && item.startsWith('seed_')) {
       const k = item.slice(5), C = CROPS[k];
-      if (b.cover && C.kind === 'tree') return { kind: null, label: '请先取下遮雨盆', msg: '请先取下遮雨盆再种果树。' };
+      if (shadedBeds.has(b) && C.kind === 'tree') return { kind: null, label: '请先取下遮雨盆', msg: '请先取下遮雨盆再种果树。' };
       if (bd.sheltered && C.kind === 'tree') return { kind: null, label: '果树要种在室外菜地', msg: '温室种植盆太小了，果树要种在室外菜地。' };
       if (b.crop) return { kind: null, label: `${C.icon} 这里已经有菜了`, msg: '这块田已经种了菜，不能再种' };
       if (C.lv > st.level) return { kind: null, label: `🔒 ${C.name}要 ${C.lv} 级菜园`, msg: `🔒 ${C.name}要菜园 ${C.lv} 级才能种` };
@@ -918,7 +952,6 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     giveTrees() { let n = 0; Object.keys(CROPS).forEach(k => { if (CROPS[k].kind === 'tree' && CROPS[k].lv <= st.level && bag.add('seed_' + k, 2)) n++; }); persist(); return n; },
     reset() { try { homesteadStorage.removeItem(KEY); } catch (e) {} location.reload(); },
   };
-  buildYard();
   allBeds.forEach(rebuildPlants);
   // 菜园门口（世界坐标），出生点用
   const gateWorld = () => toWorld(side * (plot.size / 2 - 4), rect.gz);
@@ -950,6 +983,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     snapshot.beds?.slice(0, beds.length).forEach((state, i) => {
       Object.assign(st.beds[i], { crop: null, cover: false, guard: 0, bugs: 0, maxPicks: undefined }, state);
     });
+    refreshCovers();
   }
   const dispose = () => scene.remove(group);
   // 小鸟帮忙吃虫子（好感满的小鸟会来）
@@ -992,7 +1026,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       return result.poured;
     },
   };
-  return { missions, recordActivity: (event, amount) => missionAction(event, null, null, amount), playerGifts: st.playerGifts, setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
+  return { missions, recordActivity: (event, amount) => missionAction(event, null, null, amount), playerGifts: st.playerGifts, setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, underCover, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
     get fenceLv() { return st.fenceLv || 1; }, fencePrice: { 2: 100, 3: 300 }, fenceName: '菜园的栅栏',
     nearFence(p) { if (!rect) return false; const [lx, lz] = toLocal(p.x, p.z); return nearSegs(lx, lz, fenceEdges); },
     upgradeFence() { const l = (st.fenceLv || 1) + 1; if (!PEN_FENCE[l]) return false; st.fenceLv = l; persist(); fenceG.scale.y = PEN_FENCE[l].k; if (gate) gate.setHeight(PEN_FENCE[l].k); return true; }, get level() { return st.level; }, get speed() { return st.speed; } };

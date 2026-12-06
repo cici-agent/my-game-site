@@ -1097,7 +1097,7 @@ $('mayorBuyCover').onclick = () => {
   }
   garden.bag.add('rain_cover', 1);
   garden.saveVisit();
-  status.textContent = '遮雨盆已放入背包。选中它到菜地旁按 E 安装，选空手按 E 可取下。';
+  status.textContent = '遮雨盆已放入背包。选中它到菜地旁按 E 安装，可罩住 9 格。站在棚下的菜地旁，选空手按 E 可取下。';
   renderBag(); renderMoney(); refreshVisit();
 };
 $('mayorClose').onclick = () => $('mayorVisit').close();
@@ -2401,7 +2401,7 @@ setInterval(() => { renderBag(); renderMoney(); }, 1500);
 if (new URLSearchParams(location.search).has('test')) window.__home = { ramCheck, neighbors, net, readInbox, hall, mayor, MAYOR, get metMayor() { return metMayor; }, homeIdx, loose, birds, bfly, get gateFirst() { return gateFirst; }, pondObj: pond, get fishing() { return fishing; }, get inWater() { return inWater; }, grill, grillCook, houseCook, get fenceLv() { return fenceLv; }, pond, pigs, ducks, KENNEL_SITE, pastureHit: (x, z, m = 0) => inPasture(homePlot, PASTURES, x, z, m), cows, sheep, shops, coop, dog, homeGate, get nearGate() { return nearGate; }, player, garden, house, shop, homePlot, stamina, cam, toggleView, goSleep, wakeUp, eatSelected, get sleeping() { return sleeping; }, openShop, act: () => doAction(), select: i => select(i), openChest, closeChest };
 
 const sky = createSky({ scene, sun, hemi, cloudMat, center: () => player.pos });
-const underRoof = p => house.inside(p) || shops.some(s => s.inside?.(p) || s.atEntrance?.(p)) || hall.inside(p) || hall.atEntrance(p);
+const underRoof = p => garden.underCover(p) || neighbors.underCover(p) || house.inside(p) || shops.some(s => s.inside?.(p) || s.atEntrance?.(p)) || hall.inside(p) || hall.atEntrance(p);
 const weather = createWeather({ scene, sun, hemi, clouds, sheltered: underRoof,
   puddleSite: (x, z) => Math.hypot(x, z) < WR - 4 && !byStream(x, z, 1.5) && !onPlot(x, z, 1) && !underRoof({ x, z }),
 });

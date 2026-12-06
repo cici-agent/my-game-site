@@ -232,6 +232,10 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
   }
   function nearBed(p) { for (const h of homes.values()) { const bd = h.garden.nearest(p.x, p.z); if (bd) return { h, bd, i: h.garden.beds.indexOf(bd) }; } return null; }
   return {
+    underCover(p) {
+      for (const h of homes.values()) if (h.garden.underCover(p)) return true;
+      return false;
+    },
     sync, onPos, update, collide, nearBed, homes, applyVisitorDoor,
     nearDoor(pos) {
       for (const home of homes.values()) if (home.house.nearDoor(pos)) return home;
