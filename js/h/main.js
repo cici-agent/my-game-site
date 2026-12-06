@@ -704,6 +704,7 @@ function doAction() {
   if (!nearBed && nearGate) { toast(gateAct(nearGate, selItem())); return renderBag(); }
   if (!nearBed && nearHouse) {
     const r = house.act(nearHouse, selItem(), garden.bag);
+    if (r?.doorChanged && metMayor) publishMe();
     if (r && r.power) return openPowerMeter();
     if (r && r.open) return openChest(r.open);
     if (r && r.sleep) return goSleep(r.sleep);
@@ -1193,15 +1194,22 @@ async function readInbox() {
   Object.entries(by).forEach(([nm, x], k) => setTimeout(() => toast([x.steal ? `🥕 ${nm}偷了你 ${x.steal} 棵菜` : '', x.help ? `👍 ${nm}帮你干了 ${x.help} 次活` : '', x.caught ? `👀 你抓到${nm}在偷菜！他 1 小时内不能再来` : ''].filter(Boolean).join('，')), k * 2200));
   publishMe();
 }
-const publishMe = () => net.publish(homeIdx, garden.snapshot(), dog.has ? { has: true, name: dog.name, loyal: dog.loyal } : { has: false });
-async function pullNeighbors() { neighbors.sync(await net.states()); }
+let pendingPublication = Promise.resolve();
+function publishMe() {
+  if (!net.ok) return;
+  pendingPublication = pendingPublication.then(() => net.publish(homeIdx,
+    { ...garden.snapshot(), house: house.snapshot() },
+    dog.has ? { has: true, name: dog.name, loyal: dog.loyal } : { has: false }));
+  return pendingPublication;
+}
+async function pullNeighbors() { const rows = await net.states(); if (rows) neighbors.sync(rows); }
 const live = net.presence(p => neighbors.onPos(p));
 if (net.ok) {
   loose.syncVillage(); setInterval(() => loose.syncVillage(), 2200);
   if (metMayor && assignments && !mine) net.claim(homeIdx).then(ok => { if (ok) publishMe(); });
   pullNeighbors(); readInbox();
   setInterval(pullNeighbors, 20000); setInterval(readInbox, 10000); setInterval(() => { if (metMayor) publishMe(); }, 20000);
-  setInterval(() => live.send({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), face: +player.face.toFixed(2), plot: homeIdx }), 400);
+  setInterval(() => live.send({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), face: +player.face.toFixed(2), plot: homeIdx, house: metMayor ? house.snapshot() : undefined }), 400);
   document.addEventListener('visibilitychange', () => { if (document.hidden && metMayor) publishMe(); });
 }
 
@@ -2166,7 +2174,7 @@ function step(dt) {
   const deckHeight = bridgeHeight(player.pos);
   const pondDepth = pond.depthAt(player.pos);
   const riverDepth = pondDepth || deckHeight ? 0 : streamDepth(player.pos);
-  const wd = pondDepth || riverDepth, gy = wd > 0 ? -wd : Math.max(deckHeight, house.groundAt(player.pos));
+  const wd = pondDepth || riverDepth, gy = wd > 0 ? -wd : Math.max(deckHeight, house.groundAt(player.pos), neighbors.groundAt(player.pos));
   if (wd > .08 && !inWater) {
     if (pondDepth) pond.splash(player.pos.x, player.pos.z);
     toast('💦 扑通！走进水里了');

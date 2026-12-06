@@ -105,6 +105,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   st.candles = Array.isArray(st.candles) ? { c0: st.candles[0], c1: st.candles[1] } : (st.candles || {});
   st.lights ||= {}; st.doors ||= {}; st.safe ||= [];
   st.powerCredit = Number.isFinite(st.powerCredit) ? Math.max(0, st.powerCredit) : 0;
+  st.doorAt ||= 0;
   let lastPower = st.powerAt || st.t || Date.now();
   if (st.door !== undefined) { st.doors.front = !!st.door; delete st.door; }
   const cabinet = createBag(CAB_CAP[st.level] || 9, 50);
@@ -591,14 +592,32 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
       return item === need ? { label: oil ? '🪔 加灯油' : '🕯️ 点上一根新蜡烛', sub: `${nm}烧完了`, can: true } : { label: oil ? '🪔 油灯没油了' : '🕯️ 蜡烛烧完了', sub: `选中背包里的${nm}，再按 E`, can: false };
     }
   }
+  function snapshot() {
+    return { level: st.level, open: !!st.doors.front, locked: !!st.doors.lock, at: st.doorAt };
+  }
+  function syncPublic(state) {
+    if (!display) return;
+    if (state && (!Number.isFinite(state.at) || state.at < st.doorAt)) return;
+    const level = state && Object.hasOwn(LEVELS, state.level) ? Number(state.level) : 1;
+    st.doorAt = state?.at || 0;
+    st.doors.lock = state?.locked === true;
+    st.doors.front = !st.doors.lock && state?.open === true;
+    if (level !== st.level) { st.level = level; build(); }
+  }
+  function doorChanged(msg) {
+    st.doorAt = Math.max(Date.now(), st.doorAt + 1);
+    persist();
+    return { msg, doorChanged: true };
+  }
+
   function act(t, item, bag) {
     if (t.kind === 'door') {
       if (item === 'key') {
-        if (st.doors.lock) { st.doors.lock = false; persist(); return { msg: '🔓 开锁了' }; }
-        st.doors.lock = true; st.doors.front = false; persist(); return { msg: '🔒 门锁上了' };
+        if (st.doors.lock) { st.doors.lock = false; return doorChanged('🔓 开锁了'); }
+        st.doors.lock = true; st.doors.front = false; return doorChanged('🔒 门锁上了');
       }
       if (st.doors.lock) return { msg: '🔒 门锁着 —— 选中 🔑 钥匙再按 E' };
-      st.doors.front = !(doors[0].ang > .5); persist(); return { msg: st.doors.front ? '🚪 门开了' : '🚪 门关上了' };
+      st.doors.front = !st.doors.front; return doorChanged(st.doors.front ? '🚪 门开了' : '🚪 门关上了');
     }
     if (t.kind === 'cabinet') return { open: 'cabinet' };
     if (t.kind === 'safe') return { open: 'safe' };
@@ -655,11 +674,11 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
 
   const debug = {
     giveCandles(bag) { const ok = bag.add('candle', 3); persist(); return ok; },
-    setLevel(l) { settlePower(); st.level = l; build(); persist(); },
+    setLevel(l) { settlePower(); st.level = l; build(); doorChanged(); },
     get level() { return st.level; },
   };
   build();
-  return { addPowerCredit, creditText, update, collide, inside, groundAt, floorOf, nearThing, describe, act, cabinet, safe, persist, debug,
+  return { snapshot, syncPublic, addPowerCredit, creditText, update, collide, inside, groundAt, floorOf, nearThing, describe, act, cabinet, safe, persist, debug,
     greenhouseBeds: () => greenhousePlanters,
     get level() { return st.level; }, get name() { return HOUSE_NAMES[st.level]; },
     doorWorld: () => toWorld(L.door.x, L.D + 1.4) };

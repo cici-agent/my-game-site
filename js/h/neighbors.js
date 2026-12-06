@@ -18,7 +18,7 @@ export function createNet(me) {
     async claim(i) { if (!ok) return true; const r = await q(sb.from('homestead_plots').insert({ plot_index: i, user_id: id })); return !r.error; },
     async release() { if (ok) await q(sb.from('homestead_plots').delete().eq('user_id', id)); },
     async publish(plot_index, garden, dog) { if (ok) await q(sb.from('homestead_state').upsert({ user_id: id, plot_index, name, garden, dog, updated_at: new Date().toISOString() })); },
-    async states() { if (!ok) return []; const r = await q(sb.from('homestead_state').select('user_id,plot_index,name,garden,dog,updated_at').neq('user_id', id)); return r.data || []; },
+    async states() { if (!ok) return []; const r = await q(sb.from('homestead_state').select('user_id,plot_index,name,garden,dog,updated_at').neq('user_id', id)); return r.error ? null : r.data || []; },
     async send(owner_id, kind, bed = null, n = 1) { if (ok) await q(sb.from('homestead_events').insert({ owner_id, actor_id: id, kind, bed, n })); },
     async inbox() {
       if (!ok) return []; const r = await q(sb.from('homestead_events').select('id,actor_id,kind,bed,n,created_at').eq('owner_id', id).order('id'));
@@ -90,6 +90,7 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
   function vacate(e) {   // 主人走了：变回没人住的样子
     e.garden.dispose(); e.garden = createGarden({ scene: e.g, plot: e.plot, side: e.side, daylight, remote: EMPTY() });
     if (e.sign) scene.remove(e.sign); if (e.guard) scene.remove(e.guard.m.root); e.sign = e.guard = null;
+    e.house.syncPublic(null);
     homes.delete(e.uid); e.uid = null; e.stamp = null;
   }
   function sync(rows) {
@@ -98,6 +99,7 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
       const e = lots[r.plot_index]; if (!e) continue;
       seen.add(r.user_id);
       if (e.uid && e.uid !== r.user_id) vacate(e);
+      if (r.garden?.house) e.house.syncPublic(r.garden.house);
       if (e.uid === r.user_id && (e.stamp === r.updated_at || (hold.get(r.user_id) || 0) > Date.now())) { e.name = r.name || e.name; continue; }
       e.garden.dispose(); e.garden = createGarden({ scene: e.g, plot: e.plot, side: e.side, daylight, remote: r.garden || EMPTY() });
       e.name = r.name || '邻居'; e.uid = r.user_id; e.stamp = r.updated_at;
@@ -111,6 +113,8 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
   // 在线的人：小人 + 头上名字
   function onPos(p) {
     if (!p?.id || p.id === myId) return;
+    const home = homes.get(p.id);
+    if (p.house && home?.idx === p.plot) home.house.syncPublic(p.house);
     let o = others.get(p.id);
     if (!o) { const av = buildAvatar('farmer'); scene.add(av.root); const tag = label(p.name || '玩家', '#2f4f8f'); tag.position.y = 2.6; av.root.add(tag); o = { av, tag, to: new THREE.Vector3(p.x, p.y || 0, p.z), face: p.face || 0, last: 0 }; av.root.position.copy(o.to); others.set(p.id, o); }
     o.to.set(p.x, p.y || 0, p.z); o.face = p.face || 0; o.last = performance.now(); o.plot = p.plot;
@@ -156,6 +160,15 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
   function nearBed(p) { for (const h of homes.values()) { const bd = h.garden.nearest(p.x, p.z); if (bd) return { h, bd, i: h.garden.beds.indexOf(bd) }; } return null; }
   return {
     sync, onPos, update, collide, nearBed, homes,
+    groundAt(pos) {
+      let height = 0;
+      for (const home of homes.values()) {
+        if (Math.abs(pos.x - home.plot.x) < 25 && Math.abs(pos.z - home.plot.z) < 25) {
+          height = Math.max(height, home.house.groundAt(pos));
+        }
+      }
+      return height;
+    },
     watching(x, z) {
       const now = performance.now();
       for (const other of others.values()) {
