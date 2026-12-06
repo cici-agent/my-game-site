@@ -40,11 +40,11 @@ export function createGate({ parent, x, z, axis = 'x', width = 2.4, height = 1.1
   { const gold = new THREE.MeshStandardMaterial({ color: 0xe0b84a, metalness: .75, roughness: .3 });
     const b = new THREE.Mesh(new THREE.BoxGeometry(.18, .16, .07), gold); b.position.set(lw - .1, height * .5, .1); lock.add(b);
     const sh = new THREE.Mesh(new THREE.TorusGeometry(.06, .016, 6, 14, Math.PI), new THREE.MeshStandardMaterial({ color: 0xbfc5cc, metalness: .8, roughness: .25 })); sh.position.set(lw - .1, height * .5 + .08, .1); lock.add(sh); }
-  let open = false, locked = false;
-  if (key) try { open = homesteadStorage.getItem(key) === '1'; locked = homesteadStorage.getItem(key + '_lock') === '1'; } catch (e) {}
+  let open = false, locked = false, at = 0;
+  if (key) try { open = homesteadStorage.getItem(key) === '1'; locked = homesteadStorage.getItem(key + '_lock') === '1'; at = Number(homesteadStorage.getItem(key + '_at')) || 0; } catch (e) {}
   if (locked) open = false;
   lock.visible = locked;
-  const save = () => { if (key) try { homesteadStorage.setItem(key, open ? '1' : '0'); homesteadStorage.setItem(key + '_lock', locked ? '1' : '0'); } catch (e) {} };
+  const save = () => { at = Math.max(Date.now(), at + 1); if (key) try { homesteadStorage.setItem(key, open ? '1' : '0'); homesteadStorage.setItem(key + '_lock', locked ? '1' : '0'); homesteadStorage.setItem(key + '_at', String(at)); } catch (e) {} };
   let ang = open ? 1 : 0;
   const apply = () => leaves.forEach(({ hinge, sgn }) => hinge.rotation.y = sgn * -dir * ang * Math.PI * .5);
   apply();
@@ -53,6 +53,13 @@ export function createGate({ parent, x, z, axis = 'x', width = 2.4, height = 1.1
     name, get open() { return open; }, setHeight(k) { frame.scale.y = k; },
     get passable() { return ang > .6; },     // 门开到一大半才能走过去
     get locked() { return locked; },
+    snapshot() { return { open, locked, at }; },
+    applyState(state, immediate = false) {
+      locked = state?.locked === true;
+      open = !locked && state?.open === true;
+      lock.visible = locked;
+      if (immediate) { ang = open ? 1 : 0; apply(); }
+    },
     toggle() { if (locked) return false; open = !open; save(); return open; },
     setLock(v) { locked = v; if (v) open = false; lock.visible = v; save(); },
     // 离门中间多远（世界坐标）

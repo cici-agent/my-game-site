@@ -679,6 +679,7 @@ function doAction() {
     return talk('🎅 圣诞老人：' + message);
   }
   if (!shopOpen && !chestOpen && dog.rescue(player.pos)) return toast('🐾 抱住小狗了，正在往岸边走！');
+  if (!shopOpen && !chestOpen && gateFirst && nearGate === garden.gate) { toast(gateAct(nearGate, selItem())); return renderBag(); }
   if (!shopOpen && !chestOpen && waterAction()) return;
   if (!shopOpen && !chestOpen && streamAction(selItem())) return renderBag();
   if (!chestOpen && !shopOpen && dog.lostNear(player.pos) >= 0) {
@@ -691,7 +692,7 @@ function doAction() {
   if (!shopOpen && !chestOpen && stealAction()) return renderBag();
   if (!shopOpen && !chestOpen && cookAction()) return renderBag();
   if (!shopOpen && !chestOpen && dogAction()) return renderBag();
-  if (!shopOpen && !chestOpen && !nearBed && gateFirst) { toast(gateAct(nearGate, selItem())); return renderBag(); }
+  if (!shopOpen && !chestOpen && gateFirst) { toast(gateAct(nearGate, selItem())); return renderBag(); }
   if (!shopOpen && !chestOpen && !nearBed && birdAction()) return renderBag();
   if (!shopOpen && !chestOpen && !nearBed && looseAction()) return renderBag();
   if (!shopOpen && !chestOpen && !nearBed && coopAction()) return renderBag();
@@ -1203,7 +1204,15 @@ function publishMe() {
     dog.has ? { has: true, name: dog.name, loyal: dog.loyal } : { has: false }));
   return pendingPublication;
 }
-async function pullNeighbors() { const rows = await net.states(); if (rows) neighbors.sync(rows); }
+let pullingNeighbors = false;
+async function pullNeighbors() {
+  if (pullingNeighbors) return;
+  pullingNeighbors = true;
+  try {
+    const rows = await net.states();
+    if (rows) neighbors.sync(rows);
+  } finally { pullingNeighbors = false; }
+}
 let openingNeighborDoor = false, checkingVisitorDoors = false;
 async function openNeighborDoor(home) {
   const state = home.house.snapshot();
@@ -1240,7 +1249,7 @@ if (net.ok) {
   if (metMayor && assignments && !mine) net.claim(homeIdx).then(ok => { if (ok) publishMe(); });
   pullNeighbors(); readInbox();
   setInterval(pullNeighbors, 20000); setInterval(readInbox, 10000); setInterval(() => { if (metMayor) publishMe(); }, 20000);
-  setInterval(() => live.send({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), face: +player.face.toFixed(2), plot: homeIdx, house: metMayor ? house.snapshot() : undefined }), 400);
+  setInterval(() => live.send({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), face: +player.face.toFixed(2), plot: homeIdx, house: metMayor ? house.snapshot() : undefined, gardenGate: metMayor ? garden.gate.snapshot() : undefined }), 400);
   document.addEventListener('visibilitychange', () => { if (document.hidden && metMayor) publishMe(); });
 }
 
@@ -2071,9 +2080,16 @@ function gateInfo(g, item) {
 }
 function gateAct(g, item) {
   const nm = GATE_NAME(g);
-  if (item === 'key') { if (g.locked) { g.setLock(false); return `🔓 ${nm}开锁了`; } g.setLock(true); return `🔒 ${nm}锁上了`; }
-  if (g.locked) return `🔒 ${nm}锁着 —— 选中 🔑 钥匙再按 E`;
-  return g.toggle() ? `🚪 ${nm}开了` : `🚪 ${nm}关上了`;
+  let message;
+  if (item === 'key') {
+    g.setLock(!g.locked);
+    message = g.locked ? `🔒 ${nm}锁上了` : `🔓 ${nm}开锁了`;
+  } else {
+    if (g.locked) return `🔒 ${nm}锁着 —— 选中 🔑 钥匙再按 E`;
+    message = g.toggle() ? `🚪 ${nm}开了` : `🚪 ${nm}关上了`;
+  }
+  if (g === garden.gate && metMayor) publishMe();
+  return message;
 }
 let nearBox = false, nearHouse = null, nearVisitorDoor = null, chestOpen = false, drag2 = null, boxName = 'chest';
 const BOX_TITLE = { chest: '📦 我的箱子', get cabinet() { return `🗄️ 柜子（${HOUSE_NAMES[house.level]} · ${house.cabinet.cap} 格）`; }, safe: '🔐 保险箱（12 格）' };
@@ -2361,10 +2377,12 @@ renderer.setAnimationLoop(() => {
   nearHouse = !overview && !nearBed ? house.nearThing(player.pos) : null;
   nearVisitorDoor = !overview && !sleeping && !nearBed && !nearHouse ? neighbors.nearDoor(player.pos) : null;
   nearShop = !overview && !nearBed ? shops.find(s => s.near(player.pos)) || false : false;
-  nearGate = overview || nearBed ? null : allGates().map(g => [g, g.dist(player.pos.x, player.pos.z) - (g === homeGate ? .8 : 0)]).filter(([, d]) => d < 1.9).sort((a, b) => a[1] - b[1]).map(([g]) => g)[0] || null;
+  nearGate = overview ? null : allGates().map(g => [g, g.dist(player.pos.x, player.pos.z) - (g === homeGate ? .8 : 0)])
+    .filter(([g, d]) => d < (nearBed && g !== garden.gate ? 0 : 1.9)).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
   if (nearGate) { nearBox = false; nearHouse = null; nearShop = false; }
-  gateFirst = !!nearGate && nearGate.dist(player.pos.x, player.pos.z) < 1.5 && selItem() !== 'knife';
-  if (sleeping) { nearBed = null; nearBox = false; nearHouse = null; nearShop = false; nearGate = null; }
+  gateFirst = !!nearGate && nearGate.dist(player.pos.x, player.pos.z) < (nearGate === garden.gate ? 1.9 : 1.5) && selItem() !== 'knife';
+  if (gateFirst) nearBed = null;
+  if (sleeping) { gateFirst = false; nearBed = null; nearBox = false; nearHouse = null; nearShop = false; nearGate = null; }
   const pr = $('prompt');
   const dogP = !overview && !sleeping && !chestOpen && !shopOpen ? dogPrompt(selItem()) : null;
   const coopP = (!overview && !sleeping && !chestOpen && !shopOpen ? (christmas.near(player.pos) ? {can:true, label:'🎅 找圣诞老人', sub:'在屋檐下向屋顶招手'} : null) || mayorPrompt() || stealPrompt(selItem()) || cookPrompt(selItem()) : null) || (!gateFirst && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? birdPrompt(selItem()) || loosePrompt(selItem()) : null) || (!gateFirst && !dogP && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? coopPrompt(selItem()) || ranchPrompt(selItem()) || pondPrompt(selItem()) || fencePrompt(selItem()) : null);

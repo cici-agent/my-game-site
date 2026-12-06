@@ -354,6 +354,14 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   const groundMat = FLAT(0xc7a678, 2), pathMat = FLAT(0xe2c696, 3), fenceMat = M(0xa8784a), railMat = M(0xc49766);
   const GATE_W = 2.4;
   let rect = null, gate = null, fenceG = null, fenceEdges = [];
+  let remoteGate = remote?.gate || null, brokenUntil = 0;
+  function applyRemoteGate(state) {
+    if (!remote || !state || (remoteGate?.at ?? 0) > (state.at ?? 0)) return;
+    if (remoteGate?.at > 0 && state.at === remoteGate.at) return;
+    const initial = !remoteGate;
+    remoteGate = state;
+    if (brokenUntil <= Date.now()) gate.applyState(remoteGate, initial);
+  }
   function buildYard() {
     yard.clear();
     rect = gardenRect(plot, side, st.level);
@@ -393,7 +401,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .56), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide })); board.position.y = 1.35; sign.add(board);
     // 菜园门口的栅栏门（用户说：菜园那个口子要有栅栏门）；往外（空地那边）开
     gate = createGate({ parent: yard, x: rect.xn, z: rect.gz, axis: 'z', width: GATE_W - .1, out: rect.xn === rect.x0 ? -1 : 1, key: remote ? null : 'xcn_gate_garden' });
-    if (remote && remote.gate) { if (remote.gate.open && !gate.open) gate.toggle(); if (remote.gate.locked) gate.setLock(true); }
+    if (remote) gate.applyState(brokenUntil > Date.now() ? { open: true } : remoteGate, true);
     gate.setHeight(PEN_FENCE[st.fenceLv || 1].k);
     beds.forEach((bd, i) => placeBed(bd, i));
     // 箱子：放在空地和菜园之间、小路旁边
@@ -591,7 +599,10 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   function update(dt, rain = 0, drying = 1) {
     anim += dt; if (gate) gate.update(dt);
     // 门被撞开了：门一直开着；时间到了自己关上（原来锁着的再锁上）
-    if (gate && remote) { const br = brokenUntil > Date.now(); if (br && !gate.open) { if (gate.locked) gate.setLock(false); gate.toggle(); } else if (!br && brokenUntil && gate.open) { brokenUntil = 0; const g0 = remote.gate || {}; if (!g0.open) gate.toggle(); if (g0.locked) gate.setLock(true); } }
+    if (remote && brokenUntil && Date.now() >= brokenUntil) {
+      brokenUntil = 0;
+      gate.applyState(remoteGate);
+    }
     const gs = dt * st.speed, active = LEVELS[st.level];
     const now = Date.now();
     const elapsed = Math.max(0, (now - lastWaterTick) / 1000);
@@ -840,7 +851,6 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   const gateSpot = () => toWorld(rect.xn, rect.gz);   // 菜园栅栏门正中间
   const gateYaw = () => { const [ax, az] = toWorld(0, 0), [bx, bz] = toWorld(side, 0); return Math.atan2(bx - ax, bz - az); };
   // ---------- 联网：偷菜、帮忙（用户说的） ----------
-  let brokenUntil = 0;
   // 挖走一棵熟了的菜（偷菜的人这边、主人收到消息时那边，都照这个算）
   function stealOne(i) {
     const bd = beds[i]; if (!bd) return null; const b = bd.st; if (!b.crop || b.phase !== 'ripe') return null;
@@ -855,7 +865,18 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   }
   function helpShoo(i) { const bd = beds[i]; if (!bd || bd.st.bugs <= 0) return false; bd.st.bugs--; catchBug(bd); syncBugs(bd); persist(); return true; }
   function helpWater(i) { const bd = beds[i]; if (!bd) return false; bd.st.moist = Math.max(bd.st.moist, 1); burst(bd, dropMat, 20, 1.2); persist(); return true; }
-  const snapshot = () => ({ level: st.level, fenceLv: st.fenceLv || 1, beds: st.beds.slice(0, LEVELS[st.level]).map(b => ({ ...b })), gate: gate ? { open: gate.open, locked: gate.locked } : null, t: Date.now() });
+  const snapshot = () => ({ level: st.level, fenceLv: st.fenceLv || 1, beds: st.beds.slice(0, LEVELS[st.level]).map(b => ({ ...b })), gate: gate ? gate.snapshot() : null, t: Date.now() });
+  function syncRemote(snapshot) {
+    if (!remote || !snapshot) return;
+    applyRemoteGate(snapshot.gate);
+    const level = snapshot.level || 1, fence = snapshot.fenceLv || 1;
+    if (level !== st.level || fence !== st.fenceLv) {
+      st.level = level; st.fenceLv = fence; buildYard();
+    }
+    snapshot.beds?.slice(0, beds.length).forEach((state, i) => {
+      Object.assign(st.beds[i], { crop: null, guard: 0, bugs: 0, maxPicks: undefined }, state);
+    });
+  }
   const dispose = () => scene.remove(group);
   // 小鸟帮忙吃虫子（好感满的小鸟会来）
   const bugBeds = () => beds.filter(bd => bd.st.bugs > 0).map(bd => ({ i: bd.i, x: bd.wx, z: bd.wz }));
@@ -897,7 +918,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       return result.poured;
     },
   };
-  return { setGreenhouse, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
+  return { setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
     get fenceLv() { return st.fenceLv || 1; }, fencePrice: { 2: 100, 3: 300 }, fenceName: '菜园的栅栏',
     nearFence(p) { if (!rect) return false; const [lx, lz] = toLocal(p.x, p.z); return nearSegs(lx, lz, fenceEdges); },
     upgradeFence() { const l = (st.fenceLv || 1) + 1; if (!PEN_FENCE[l]) return false; st.fenceLv = l; persist(); fenceG.scale.y = PEN_FENCE[l].k; if (gate) gate.setHeight(PEN_FENCE[l].k); return true; }, get level() { return st.level; }, get speed() { return st.speed; } };

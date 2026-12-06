@@ -118,9 +118,11 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
       const e = lots[r.plot_index]; if (!e) continue;
       seen.add(r.user_id);
       if (e.uid && e.uid !== r.user_id) vacate(e);
+      if (e.uid === r.user_id && e.stamp && r.updated_at < e.stamp) continue;
       if (r.garden?.house) syncHouse(e, r.garden.house);
+      if (r.garden?.gate) e.garden.applyRemoteGate(r.garden.gate);
       if (e.uid === r.user_id && (e.stamp === r.updated_at || (hold.get(r.user_id) || 0) > Date.now())) { e.name = r.name || e.name; continue; }
-      e.garden.dispose(); e.garden = createGarden({ scene: e.g, plot: e.plot, side: e.side, daylight, remote: r.garden || EMPTY() });
+      e.garden.syncRemote(r.garden);
       e.name = r.name || '邻居'; e.uid = r.user_id; e.stamp = r.updated_at;
       if (!e.sign) { const [sx, sz] = plotToWorld(e.plot, 0, e.plot.size / 2 + 2.5); e.sign = label(`🏡 ${e.name}的家`); e.sign.position.set(sx, 3.2, sz); scene.add(e.sign); }
       if (r.dog && r.dog.has && !e.guard) { const [gx, gz] = e.garden.gateWorld(); e.guard = makeGuard(r.dog.name, gx, gz); }
@@ -133,7 +135,10 @@ export function createNeighbors({ scene, plots, myIdx, myId = null, onPath, onPl
   function onPos(p) {
     if (!p?.id || p.id === myId) return;
     const home = homes.get(p.id);
-    if (p.house && home?.idx === p.plot) syncHouse(home, p.house);
+    if (home?.idx === p.plot && home) {
+      if (p.house) syncHouse(home, p.house);
+      if (p.gardenGate) home.garden.applyRemoteGate(p.gardenGate);
+    }
     let o = others.get(p.id);
     if (!o) { const av = buildAvatar('farmer'); scene.add(av.root); const tag = label(p.name || '玩家', '#2f4f8f'); tag.position.y = 2.6; av.root.add(tag); o = { av, tag, to: new THREE.Vector3(p.x, p.y || 0, p.z), face: p.face || 0, last: 0 }; av.root.position.copy(o.to); others.set(p.id, o); }
     o.name = p.name || '玩家';
