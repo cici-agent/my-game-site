@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildAvatar } from '../p/avatar.js';
 import { L, createLayout, ribbon } from './layout.js';
 import { doMayorErrand, mayorErrand, visitMayor } from './mayor.js';
-import { createGarden, CROPS, LEVELS, itemInfo, chooseSide, inGarden, plotToWorld, worldToPlot } from './garden.js';
+import { createGarden, RAIN_COVER_PRICE, CROPS, LEVELS, itemInfo, chooseSide, inGarden, plotToWorld, worldToPlot } from './garden.js';
 import { createStreetlights } from './streetlights.js';
 import { createHouse, inHouse, HOUSE_NAMES } from './house.js';
 import { createGate, fenceMaterial, PEN_FENCE } from './gate.js';
@@ -1083,6 +1083,23 @@ $('mayorGive').onclick = async () => {
     refreshVisit();
   }
 };
+$('mayorBuyCover').textContent = `买遮雨盆（${RAIN_COVER_PRICE} 菜币）`;
+$('mayorBuyCover').onclick = () => {
+  if (!$('mayorVisit').open || !mayor.near(player.pos)) return;
+  const status = $('mayorShopStatus');
+  if (garden.bag.room('rain_cover') < 1) {
+    status.textContent = '背包满了，先腾出一格。';
+    return;
+  }
+  if (!garden.wallet.spend(RAIN_COVER_PRICE)) {
+    status.textContent = '菜币不足。';
+    return;
+  }
+  garden.bag.add('rain_cover', 1);
+  garden.saveVisit();
+  status.textContent = '遮雨盆已放入背包。选中它到菜地旁按 E 安装，选空手按 E 可取下。';
+  renderBag(); renderMoney(); refreshVisit();
+};
 $('mayorClose').onclick = () => $('mayorVisit').close();
 function mayorPrompt() {
   if (!mayor.near(player.pos)) return null;
@@ -1096,6 +1113,7 @@ function mayorAction() {
     refreshVisit();
     if (!mayorHistory.length) logMayorLine('assistant', garden.mayorFriendship.points >= 3 ? '又见面啦！上回播的种子，冒芽了吗？' : '来了呀，坐！今天田里怎么样？');
     $('talk').classList.remove('show');
+    $('mayorShopStatus').textContent = '';
     $('mayorVisit').showModal();
     return true;
   }
@@ -2510,7 +2528,7 @@ renderer.setAnimationLoop(() => {
   sky.update(dt, weather.current.cover, weather.current.stormCloud);
   christmas.update(t, player.pos, underRoof);
   weather.update(dt, t, player.pos, dog.has ? dog.pos : null, overview);
-  garden.update(dt, weather.current.rain, weather.current.drying);
+  garden.update(dt, weather.current.rain, weather.current.drying, weather.current.rainLimit);
   updateStream(t, player.pos, overview);
   showTank();
   house.update(dt, player.pos, firstPerson && !overview);

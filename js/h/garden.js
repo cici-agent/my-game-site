@@ -52,9 +52,14 @@ const SHOO_CD = .9;                 // 用手赶虫很慢：每赶走一只要�
 // 生长速度跟着水分走：0 → 停，50% → 1 倍，100% → 1.5 倍（最快）；
 // 超过 100% 就是水太多了（再浇、或者以后的雷雨）：越多越慢，160% 只有 0.3 倍；每只虫慢 12%
 export const MOIST_MAX = 1.6;
+export const RAIN_COVER_PRICE = 35;
+const SHADE_DRYING = .52, SHADE_GROWTH = .68;
+function rainMoisture(moist, seconds, intensity, limit = 1) {
+  return Math.max(moist, Math.min(limit, moist + seconds * (.09 + intensity * .14)));
+}
 export function growRate(b) {
   const m = b.moist, w = m <= .5 ? m * 2 : m <= 1 ? 1 + (m - .5) : 1.5 - 1.2 * (m - 1) / (MOIST_MAX - 1);
-  return w * Math.max(.2, 1 - .12 * b.bugs);
+  return w * Math.max(.2, 1 - .12 * b.bugs) * (b.cover ? SHADE_GROWTH : 1);
 }
 
 // ---------- 背包 ----------
@@ -91,7 +96,7 @@ export function createBag(cap = 7, stack = 50) {   // 快捷栏一共 9 格：�
   }
   return Object.assign(bag, { count, room, add, take, addAll, tidy });
 }
-const OTHER_ITEMS = { christmas_star: { icon: '🌟', name: '圣诞老人送的星光挂饰' }, key: { icon: '🔑', name: '我的钥匙' }, candle: { icon: '🕯️', name: '蜡烛' }, oil: { icon: '🛢️', name: '灯油' }, puppy: { icon: '🐶', name: '小狗' }, bowl: { icon: '🥣', name: '狗盆' }, kennel: { icon: '🛖', name: '狗屋' }, leash: { icon: '⛓️', name: '狗链' }, egg: { icon: '🥚', name: '鸡蛋' }, goldegg: { icon: '🌟', name: '金蛋' }, chickfeed: { icon: '🌾', name: '鸡饲料' }, chick: { icon: '🐣', name: '小鸡' }, knife: { icon: '🔪', name: '菜刀' }, milk: { icon: '🥛', name: '牛奶' }, wool: { icon: '🧶', name: '羊毛' }, beef: { icon: '🥩', name: '生牛肉' }, mutton: { icon: '🍖', name: '生羊肉' }, hay: { icon: '🌿', name: '草料' }, shears: { icon: '✂️', name: '剪刀' }, cowshed: { icon: '🐄', name: '牛棚' }, coopkit: { icon: '🐔', name: '鸡舍' }, pigsty: { icon: '🐷', name: '猪圈' }, pondkit: { icon: '🏞️', name: '鱼塘' }, fry: { icon: '🐟', name: '鱼苗' }, shrimpling: { icon: '🦐', name: '小虾' }, crabling: { icon: '🦀', name: '小螃蟹' }, fishfood: { icon: '🍚', name: '鱼食' }, net: { icon: '🥅', name: '渔网' }, rod: { icon: '🎣', name: '鱼竿' }, fish: { icon: '🐟', name: '生鱼' }, shrimp: { icon: '🦐', name: '生虾' }, crab: { icon: '🦀', name: '生螃蟹' }, goldfish: { icon: '🐠', name: '金色的鱼' }, duckhouse: { icon: '🦆', name: '鸭棚' }, piglet: { icon: '🐖', name: '小猪' }, duckling: { icon: '🐥', name: '小鸭' }, truffle: { icon: '🍄', name: '松露' }, duckegg: { icon: '🥚', name: '鸭蛋' }, pork: { icon: '🥓', name: '生猪肉' }, duckmeat: { icon: '🦆', name: '生鸭肉' },
+const OTHER_ITEMS = { rain_cover: { icon: '☂️', name: '遮雨盆' }, christmas_star: { icon: '🌟', name: '圣诞老人送的星光挂饰' }, key: { icon: '🔑', name: '我的钥匙' }, candle: { icon: '🕯️', name: '蜡烛' }, oil: { icon: '🛢️', name: '灯油' }, puppy: { icon: '🐶', name: '小狗' }, bowl: { icon: '🥣', name: '狗盆' }, kennel: { icon: '🛖', name: '狗屋' }, leash: { icon: '⛓️', name: '狗链' }, egg: { icon: '🥚', name: '鸡蛋' }, goldegg: { icon: '🌟', name: '金蛋' }, chickfeed: { icon: '🌾', name: '鸡饲料' }, chick: { icon: '🐣', name: '小鸡' }, knife: { icon: '🔪', name: '菜刀' }, milk: { icon: '🥛', name: '牛奶' }, wool: { icon: '🧶', name: '羊毛' }, beef: { icon: '🥩', name: '生牛肉' }, mutton: { icon: '🍖', name: '生羊肉' }, hay: { icon: '🌿', name: '草料' }, shears: { icon: '✂️', name: '剪刀' }, cowshed: { icon: '🐄', name: '牛棚' }, coopkit: { icon: '🐔', name: '鸡舍' }, pigsty: { icon: '🐷', name: '猪圈' }, pondkit: { icon: '🏞️', name: '鱼塘' }, fry: { icon: '🐟', name: '鱼苗' }, shrimpling: { icon: '🦐', name: '小虾' }, crabling: { icon: '🦀', name: '小螃蟹' }, fishfood: { icon: '🍚', name: '鱼食' }, net: { icon: '🥅', name: '渔网' }, rod: { icon: '🎣', name: '鱼竿' }, fish: { icon: '🐟', name: '生鱼' }, shrimp: { icon: '🦐', name: '生虾' }, crab: { icon: '🦀', name: '生螃蟹' }, goldfish: { icon: '🐠', name: '金色的鱼' }, duckhouse: { icon: '🦆', name: '鸭棚' }, piglet: { icon: '🐖', name: '小猪' }, duckling: { icon: '🐥', name: '小鸭' }, truffle: { icon: '🍄', name: '松露' }, duckegg: { icon: '🥚', name: '鸭蛋' }, pork: { icon: '🥓', name: '生猪肉' }, duckmeat: { icon: '🦆', name: '生鸭肉' },
   // 做好的菜（用户说：生的要烧熟，熟的回体力多、卖得贵）；烧火用的木头、煤
   steak: { icon: '🥩', name: '香煎牛排' }, lambskewer: { icon: '🍢', name: '烤羊肉串' }, roastpork: { icon: '🥘', name: '红烧肉' }, roastchicken: { icon: '🍗', name: '烤鸡腿' }, roastduck: { icon: '🦆', name: '烤鸭' },
   grilledfish: { icon: '🐟', name: '烤鱼' }, cookedshrimp: { icon: '🍤', name: '炸虾' }, steamedcrab: { icon: '🦀', name: '清蒸螃蟹' }, friedegg: { icon: '🍳', name: '煎蛋' }, boiledduckegg: { icon: '🥚', name: '咸鸭蛋' },
@@ -430,6 +435,21 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
 
   // ---------- 每块田：平地上一块深色的土 + 一道道垄（颜色跟着水分变）+ 5 棵菜 + 虫子 ----------
   const DRY = new THREE.Color(0xb48d5c), WET = new THREE.Color(0x3f2614), SOAK = new THREE.Color(0x1c1410);
+  const coverWood = M(0x665039), coverCanvas = M(0x589795, { roughness: .83, transparent: true, opacity: .77, depthWrite: false });
+  function showRainCover(bed) {
+    if (!bed.coverModel && bed.st.cover) {
+      const cover = new THREE.Group();
+      for (const x of [-.87, .87]) for (const z of [-.87, .87]) {
+        const height = z < 0 ? 1.9 : 1.65;
+        part(cover, G.box, coverWood, [x, height / 2, z], [.055, height, .055]);
+      }
+      const top = part(cover, G.box, coverCanvas, [0, 1.78, 0], [2.03, .045, 2.03], [.14, 0, 0]);
+      top.castShadow = false;
+      bed.g.add(cover);
+      bed.coverModel = cover;
+    }
+    if (bed.coverModel) bed.coverModel.visible = !!bed.st.cover;
+  }
   function makeBed(b, i) {
     const g = new THREE.Group(); group.add(g);
     const soilMat = FLAT(0xb48d5c, 4), ridgeMat = M(0xb48d5c, { roughness: 1 });
@@ -556,7 +576,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   function simulateAway(list, seconds, isWatered) {
     for (let left = seconds; left > 0; left -= 60) {
       const step = Math.min(60, left);
-      list.forEach(b => stepBed(b, step, isWatered));
+      list.forEach(b => stepBed(b, step, isWatered, b.cover ? SHADE_DRYING : 1));
       stepBugs(list, step);
     }
   }
@@ -608,7 +628,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     bd.iconCh = ch; bd.icon.clear(); if (ch) bd.icon.add(iconSprite(ch));
   }
 
-  function update(dt, rain = 0, drying = 1) {
+  function update(dt, rain = 0, drying = 1, rainLimit = 1) {
     anim += dt; if (gate) gate.update(dt);
     // 门被撞开了：门一直开着；时间到了自己关上（原来锁着的再锁上）
     if (remote && brokenUntil && Date.now() >= brokenUntil) {
@@ -630,8 +650,11 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       const on = bd.sheltered ? bd.g.visible : i < active; bd.g.visible = on;
       if (!on) return;
       const b = bd.st;
-      if (rain && !bd.sheltered) b.moist = Math.max(b.moist, Math.min(1, b.moist + dt * (.09 + rain * .14)));
-      const ev = stepBed(b, gs, !bd.sheltered && irrigating, bd.sheltered ? 1 : rain ? 0 : drying);
+      const exposed = rain && !bd.sheltered && !b.cover;
+      if (exposed) b.moist = rainMoisture(b.moist, dt, rain, rainLimit);
+      const evaporation = exposed ? 0 : bd.sheltered ? 1 : drying * (b.cover ? SHADE_DRYING : 1);
+      const ev = stepBed(b, gs, !bd.sheltered && irrigating, evaporation);
+      showRainCover(bd);
       if (ev) emit(ev, bd);
       if (bd.key !== b.crop) rebuildPlants(bd);
       bd.plants.forEach((p, k) => { p.root.visible = p.tree || k < b.plants; p.set(b.g, b.phase); });
@@ -713,7 +736,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   const STAGE = g => g < .25 ? '发芽' : g < .6 ? '小苗' : g < 1 ? '长大中' : '成熟';
   function describe(bd) {
     const b = bd.st, wet = Math.round(b.moist * 100);
-    if (!b.crop) return `空的田 · 水分 ${wet}%` + (b.moist > 1.02 ? '（太湿了）' : '') + (b.bugs ? ` · 有 ${b.bugs} 只虫` : '');
+    if (!b.crop) return `空的田 · 水分 ${wet}%` + (b.cover ? ' · 已遮雨遮阳' : '') + (b.moist > 1.02 ? '（太湿了）' : '') + (b.bugs ? ` · 有 ${b.bugs} 只虫` : '');
     const C = CROPS[b.crop], parts = [`${C.icon} ${C.name}`];
     if (b.phase === 'withered') parts.push('已经枯萎');
     else if (b.phase === 'ripe') parts.push('成熟啦！');
@@ -723,6 +746,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       if (rate <= 0) parts.push('太干了，不长了');
       else parts.push('还要 ' + fmt((1 - b.g) * total / rate / light / st.speed) + (light < .99 ? '（晚上长得慢）' : ''));
     }
+    if (b.cover) parts.push('已遮雨遮阳 · 土干得慢，菜也长得慢');
     parts.push(`水分 ${wet}%` + (b.moist > 1.02 ? '（水太多了，长得慢）' : ''));
     if (b.guard > 0) parts.push('🧴 喷过杀虫剂');
     if (b.plants < (bd.sheltered ? 2 : PER_BED)) parts.push(C.kind === 'tree' ? `果子被虫吃掉 ${PER_BED - b.plants} 份` : `被虫吃掉 ${PER_BED - b.plants} 棵`);
@@ -747,6 +771,20 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   function act(bd, seedKey, kind) {
     const capacity = bd.sheltered ? 2 : PER_BED;
     const b = bd.st, a = kind ? { kind } : actionFor(bd);
+    if (a.kind === 'cover') {
+      if (!bag.take('rain_cover')) return { ok: false, msg: '背包里没有遮雨盆。' };
+      b.cover = true;
+      showRainCover(bd);
+      persist();
+      return { msg: '☂️ 遮雨盆装好了。' };
+    }
+    if (a.kind === 'uncover') {
+      if (!bag.add('rain_cover', 1)) return { ok: false, msg: '背包满了，先腾出地方再取下遮雨盆。' };
+      b.cover = false;
+      showRainCover(bd);
+      persist();
+      return { msg: '☀️ 遮雨盆取下了，已放回背包。' };
+    }
     if (a.kind === 'shoo') {
       if (shooCd > performance.now()) return { msg: '🐛 慢慢来…', soft: true };
       shooCd = performance.now() + SHOO_CD * 1000; b.bugs--; catchBug(bd); syncBugs(bd);
@@ -832,6 +870,12 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   // item：'can' 水壶 / 'glove' 手套 / 'seed_xxx' 种子 / 菜 / null
   function plan(bd, item) {
     const b = bd.st;
+    if (b.cover && (!item || item === 'rain_cover')) return { kind: 'uncover', label: '☀️ 取下遮雨盆' };
+    if (item === 'rain_cover') {
+      if (bd.sheltered) return { kind: null, label: '温室可以遮雨', msg: '温室已经可以遮雨。' };
+      if (b.crop && CROPS[b.crop].kind === 'tree') return { kind: null, label: '遮雨盆太矮', msg: '这个遮雨盆只能罩住矮的蔬菜。' };
+      return { kind: 'cover', label: '☂️ 装上遮雨盆' };
+    }
     if (item === 'can' && st.bucket < 1) return { kind: null, label: '🪣 水桶空了', msg: '🪣 去地图上的村西小河装水。' };
     if (item === 'can') return { kind: 'water', label: bd.st.moist >= .99 ? '💧 浇水（已经很湿了，再浇会太多）' : '💧 浇水' };
     if (item === 'glove') {
@@ -847,6 +891,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
     }
     if (item && item.startsWith('seed_')) {
       const k = item.slice(5), C = CROPS[k];
+      if (b.cover && C.kind === 'tree') return { kind: null, label: '请先取下遮雨盆', msg: '请先取下遮雨盆再种果树。' };
       if (bd.sheltered && C.kind === 'tree') return { kind: null, label: '果树要种在室外菜地', msg: '温室种植盆太小了，果树要种在室外菜地。' };
       if (b.crop) return { kind: null, label: `${C.icon} 这里已经有菜了`, msg: '这块田已经种了菜，不能再种' };
       if (C.lv > st.level) return { kind: null, label: `🔒 ${C.name}要 ${C.lv} 级菜园`, msg: `🔒 ${C.name}要菜园 ${C.lv} 级才能种` };
@@ -903,7 +948,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       st.level = level; st.fenceLv = fence; buildYard();
     }
     snapshot.beds?.slice(0, beds.length).forEach((state, i) => {
-      Object.assign(st.beds[i], { crop: null, guard: 0, bugs: 0, maxPicks: undefined }, state);
+      Object.assign(st.beds[i], { crop: null, cover: false, guard: 0, bugs: 0, maxPicks: undefined }, state);
     });
   }
   const dispose = () => scene.remove(group);

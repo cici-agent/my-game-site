@@ -8,8 +8,8 @@ export const WEATHER = {
   overcast: { name: '阴天', icon: '☁️', light: .81, clouds: 0, cover: 2, sun: .20, drying: .7 },
   fog: { name: '雾天', icon: '🌫️', light: .74, clouds: .9, fog: 31, drying: .8 },
   rain: { name: '小雨', icon: '🌧️', light: .66, clouds: 0, cover: 1, stormCloud: .38, sun: .45, rain: .32 },
-  heavy: { name: '大雨', icon: '🌧️', light: .51, clouds: 0, cover: 1.65, stormCloud: .72, sun: .23, rain: .68 },
-  storm: { name: '雷雨', icon: '⛈️', light: .38, clouds: 0, cover: 2, stormCloud: 1, sun: .12, rain: 1, fogStart: 35, fog: 175 },
+  heavy: { name: '大雨', icon: '🌧️', light: .51, clouds: 0, cover: 1.65, stormCloud: .72, sun: .23, rain: .68, rainLimit: 1.4 },
+  storm: { name: '雷雨', icon: '⛈️', light: .38, clouds: 0, cover: 2, stormCloud: 1, sun: .12, rain: 1, rainLimit: 1.6, fogStart: 35, fog: 175 },
 };
 const rotation = ['clear','cloudy','rain','overcast','fog','clear','heavy','cloudy','storm','clear'];
 const interval = 8 * 60 * 1000;
