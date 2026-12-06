@@ -26,9 +26,25 @@ export function doMayorErrand({ state, day, bag, wallet }) {
   return 'delivered';
 }
 
+export const canGiveMayorItem = key => key !== 'key';
+
+export function restoreMayorKey({ state, issued, bag, chest, houseStorage, outgoing }) {
+  if (state.keyReturnChecked) return null;
+  // 旧存档只记录赠礼日。已有钥匙或正在给别的玩家寄钥匙时无需补发。
+  if (!issued || state.giftDay == null || outgoing?.item === 'key' ||
+      [bag, chest, ...houseStorage].some(box => box.count('key') > 0)) {
+    state.keyReturnChecked = true;
+    return { destination: null };
+  }
+  const destination = bag.add('key', 1) ? '背包' : chest.add('key', 1) ? '菜园的箱子' : null;
+  if (destination) state.keyReturnChecked = true;
+  return { destination, pending: !destination };
+}
+
 export function visitMayor({ state, bag, chest, day, gift, takeGift = key => bag.take(key, 1), random = Math.random }) {
   let accepted = false;
   if (gift) {
+    if (!canGiveMayorItem(gift)) return { accepted: false, message: '家门钥匙要自己留着，镇长不会收。' };
     if (state.giftDay === day) return { message: '今天已经收过你的心意啦，留些好东西给自己。' };
     if (!takeGift(gift)) return { message: '咦，这件礼物好像没带在身上。' };
     state.giftDay = day;

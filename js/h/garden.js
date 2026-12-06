@@ -1,3 +1,4 @@
+import { restoreMayorKey } from './mayor.js';
 import { MARKET_FOOD } from './stamina.js';
 import { freshMissions, recordMission } from './missions.js';
 import { homesteadStorage } from './storage.js';
@@ -906,6 +907,14 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   // 能放东西的地方：背包、箱子，以及别的模块加进来的（比如小木棚里的小木柜）
   const boxes = { bag: { b: bag, save: null }, chest: { b: chest, save: null } };
   const box = name => (boxes[name] || boxes.bag).b;
+  function recoverMayorKey() {
+    const result = restoreMayorKey({
+      state: st.mayorFriendship, issued: st.gotKey, bag, chest,
+      houseStorage: [box('cabinet'), box('safe')], outgoing: st.playerGifts.outgoing,
+    });
+    if (result && !result.pending) persist();
+    return result;
+  }
   const addContainer = (name, b, save) => { boxes[name] = { b, save }; };
   const saveBox = (...names) => { persist(); names.forEach(n => boxes[n] && boxes[n].save && boxes[n].save()); };
   // 把一格东西拖到另一格：空格就放进去；同一种就叠起来（放不下的留在原地）；不一样就交换
@@ -1057,7 +1066,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       return result.poured;
     },
   };
-  return { missions, recordActivity: (event, amount) => missionAction(event, null, null, amount), playerGifts: st.playerGifts, setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, underCover, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
+  return { missions, recordActivity: (event, amount) => missionAction(event, null, null, amount), playerGifts: st.playerGifts, setGreenhouse, syncRemote, applyRemoteGate, water, christmas, recoverMayorKey, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, underCover, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
     get fenceLv() { return st.fenceLv || 1; }, fencePrice: { 2: 100, 3: 300 }, fenceName: '菜园的栅栏',
     nearFence(p) { if (!rect) return false; const [lx, lz] = toLocal(p.x, p.z); return nearSegs(lx, lz, fenceEdges); },
     upgradeFence() { const l = (st.fenceLv || 1) + 1; if (!PEN_FENCE[l]) return false; st.fenceLv = l; persist(); fenceG.scale.y = PEN_FENCE[l].k; if (gate) gate.setHeight(PEN_FENCE[l].k); return true; }, get level() { return st.level; }, get speed() { return st.speed; } };

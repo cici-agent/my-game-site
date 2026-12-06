@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildAvatar } from '../p/avatar.js';
 import { L, createLayout, ribbon } from './layout.js';
-import { doMayorErrand, mayorErrand, visitMayor } from './mayor.js';
+import { canGiveMayorItem, doMayorErrand, mayorErrand, visitMayor } from './mayor.js';
 import { createGarden, RAIN_COVER_PRICE, CROPS, LEVELS, itemInfo, chooseSide, inGarden, plotToWorld, worldToPlot } from './garden.js';
 import { createStreetlights } from './streetlights.js';
 import { createHouse, inHouse, HOUSE_NAMES } from './house.js';
@@ -950,6 +950,7 @@ function refreshVisit() {
     menu.add(new Option('今天已送过礼物', ''));
   } else {
     for (const key of new Set(garden.bag.slots.filter(Boolean).map(slot => slot.key))) {
+      if (!canGiveMayorItem(key)) continue;
       menu.add(new Option(itemInfo(key).name + ' × ' + garden.bag.count(key), key));
     }
     menu.add(new Option('🪙 网站金币', coinGiftKey));
@@ -1000,7 +1001,7 @@ $('mayorChat').onsubmit = async event => {
   sendingChat = true;
   $('mayorSend').disabled = true;
   const messages = [
-    { role: 'system', content: '你是儿童农场游戏菜鸟家园的村长。用亲切简短的中文直接回应玩家刚打的字，记住近期对话。可以聊生活、虚构故事和种菜。种菜时在快捷栏选种子，到空田按 E 播种，选浇水桶按 E 浇水，空桶可以去地图上的村西小河装满，小萝卜水分充足时约五分钟成熟。不要编造施肥、翻地等游戏没有的操作，土湿时不用浇水，西北角的萌宠小屋能洗澡治病。礼物要玩家通过赠礼按钮实际交付。不要索取个人信息，不要声称已经发放物品或修改游戏。' },
+    { role: 'system', content: '你是儿童农场游戏菜鸟家园的村长。用亲切简短的中文直接回应玩家刚打的字，记住近期对话。可以聊生活、虚构故事和种菜。种菜时在快捷栏选种子，到空田按 E 播种，选浇水桶按 E 浇水，空桶可以去地图上的村西小河装满，小萝卜水分充足时约五分钟成熟。不要编造施肥、翻地等游戏没有的操作，土湿时不用浇水，西北角的萌宠小屋能洗澡治病。礼物要玩家通过赠礼按钮实际交付。家门钥匙是玩家自己的，村长不会收。不要索取个人信息，不要声称已经发放物品或修改游戏。' },
     ...mayorHistory.slice(-10), { role: 'user', content: message },
   ];
   logMayorLine('user', message);
@@ -1025,6 +1026,11 @@ $('mayorCoins').oninput = updateGiftButton;
 $('mayorGive').onclick = async () => {
   const gift = $('mayorGift').value, state = garden.mayorFriendship;
   if (sendingGift || !gift || state.giftDay === villageDay()) return;
+  if (!canGiveMayorItem(gift)) {
+    $('mayorReply').textContent = '家门钥匙要自己留着，镇长不会收。';
+    refreshVisit();
+    return;
+  }
   sendingGift = true;
   try {
     let name, day = villageDay(), takeGift;
@@ -2443,7 +2449,19 @@ if (ME?.profile?.role === 'admin') {
   $('dbgDogReset').onclick = () => { if (confirm('把狗和狗盆都清掉？')) { dog.debug.reset(); toast('🐶 清掉了'); } };
   $('dbgStaLow').onclick = () => { stamina.set(0); toast('😩 体力用光了：走路会很慢'); };
 }
-setInterval(() => { renderBag(); renderMoney(); }, 1500);
+function checkMayorKeyReturn() {
+  const result = garden.recoverMayorKey();
+  if (result?.destination) toast(`🔑 镇长退回的家门钥匙已放进${result.destination}。`);
+  return result;
+}
+if (checkMayorKeyReturn()?.pending) toast('🔑 腾出背包或菜园箱子的一格，镇长会自动退回钥匙。');
+renderBag();
+setInterval(() => {
+  const returned = checkMayorKeyReturn();
+  if (returned?.destination && chestOpen) renderChest();
+  renderBag();
+  renderMoney();
+}, 1500);
 // 自动测试用（只有网址带 ?test 才有）
 if (new URLSearchParams(location.search).has('test')) window.__home = { ramCheck, neighbors, net, readInbox, hall, mayor, MAYOR, get metMayor() { return metMayor; }, homeIdx, loose, birds, bfly, get gateFirst() { return gateFirst; }, pondObj: pond, get fishing() { return fishing; }, get inWater() { return inWater; }, grill, grillCook, houseCook, get fenceLv() { return fenceLv; }, pond, pigs, ducks, KENNEL_SITE, pastureHit: (x, z, m = 0) => inPasture(homePlot, PASTURES, x, z, m), cows, sheep, shops, coop, dog, homeGate, get nearGate() { return nearGate; }, player, garden, house, shop, homePlot, stamina, cam, toggleView, goSleep, wakeUp, eatSelected, get sleeping() { return sleeping; }, openShop, act: () => doAction(), select: i => select(i), openChest, closeChest };
 
