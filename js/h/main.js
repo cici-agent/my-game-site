@@ -1,3 +1,4 @@
+import { createPlayerGifts } from './player-gifts.js';
 import { homesteadStorage } from './storage.js';
 // ===== 菜鸟家园：大致布局（中心广场 + 小路 + 空地块 + 花草树木），还没有房子 =====
 import { createChristmas } from './christmas.js';
@@ -609,12 +610,13 @@ const keys = {};
 let overview = false;
 const cam = { yaw: LAY.spawn.yaw, pitch: .3, dist: 13 };   // 离得远一点：整个人从头到脚都看得见   // 相机在玩家南边，看向北边的广场
 addEventListener('keydown', e => {
-  if ($('mayorVisit').open || $('powerMeter').open) return;
+  if ($('mayorVisit').open || $('powerMeter').open || $('playerGift').open) return;
   if ($('nameUI').classList.contains('show')) return;   // 正在打狗的名字
   if (shopOpen && (e.target instanceof HTMLElement) && e.target.closest('#shopUI button, #shopUI select')) {
     if (e.code === 'Escape') closeShop();
     return;
   }
+  if (e.code === 'KeyY' && !e.repeat) { openPlayerGift(); return; }
   keys[e.code] = true;
   { const m = /^Digit([1-9])$/.exec(e.code); if (m && !e.repeat) select(+m[1] - 1); }   // 1~9 选第 1~9 格
   if ((e.code === 'KeyE' || e.code === 'Enter') && !e.repeat) doAction();
@@ -668,7 +670,7 @@ function selItem() { if (sel < TOOLS.length) return TOOLS[sel].key; const sl = g
 function select(i) { if (i < 0 || i >= hotbarLen()) return; sel = i; renderBag(); const it = selItem(); toast(it ? (sel < TOOLS.length ? TOOLS[sel].name : itemInfo(it).name) : '空格子'); }
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2000); }
 function doAction() {
-  if ($('powerMeter').open) return;
+  if ($('powerMeter').open || $('playerGift').open) return;
   if (sleeping) return wakeUp();
   if (!overview && !shopOpen && !chestOpen && christmas.near(player.pos)) {
     const date = christmasDate(), record = garden.christmas;
@@ -1242,10 +1244,78 @@ async function pullVisitorDoors() {
     }
   } finally { checkingVisitorDoors = false; }
 }
+const giftDialog = $('playerGift'), giveButton = $('givePlayerGift');
+let giftTarget = null;
+const playerGifts = net.ok ? createPlayerGifts({
+  client: getSupabase(), userId: net.id, garden, birds, itemInfo, notify: toast, changed: renderBag,
+  device: (() => {
+    const key = 'xcn_gift_device', device = homesteadStorage.getItem(key) || crypto.randomUUID();
+    homesteadStorage.setItem(key, device);
+    return device;
+  })(),
+}) : null;
+function nearestGiftPlayer() {
+  if (!playerGifts || overview || sleeping || shopOpen || chestOpen || $('mayorVisit').open || $('powerMeter').open) return null;
+  let nearest = null, limit = 3.5;
+  neighbors.forEachOnline((id, name, pos) => {
+    const distance = pos.distanceTo(player.pos);
+    if (distance < limit) { limit = distance; nearest = { id, name }; }
+  });
+  return nearest;
+}
+function updateGiftPanel() {
+  const target = nearestGiftPlayer();
+  giveButton.hidden = !target || giftDialog.open;
+  if (!giveButton.hidden) {
+    const label = `🎁 送给${target.name}${isTouch ? '' : ' · Y'}`;
+    if (giveButton.textContent !== label) giveButton.textContent = label;
+  }
+}
+function updateGiftAmount() {
+  const item = $('giftItem').value, amount = $('giftAmount');
+  amount.max = item === '@coins' ? 2147483647 : garden.bag.count(item);
+  if (amount.valueAsNumber > Number(amount.max)) amount.value = amount.max;
+}
+function openPlayerGift() {
+  if (giftDialog.open) return;
+  giftTarget = nearestGiftPlayer();
+  if (!giftTarget) return;
+  const menu = $('giftItem');
+  menu.replaceChildren();
+  for (const key of new Set(garden.bag.slots.filter(Boolean).map(slot => slot.key))) {
+    menu.add(new Option(itemInfo(key).name + ' × ' + garden.bag.count(key), key));
+  }
+  menu.add(new Option('🪙 网站金币', '@coins'));
+  $('giftAmount').value = 1;
+  updateGiftAmount();
+  $('giftTitle').textContent = '送礼给 ' + giftTarget.name;
+  $('giftStatus').textContent = '';
+  Object.keys(keys).forEach(key => { keys[key] = false; });
+  giftDialog.showModal();
+}
+giveButton.onclick = openPlayerGift;
+$('giftClose').onclick = () => giftDialog.close();
+$('giftItem').onchange = updateGiftAmount;
+$('giftForm').onsubmit = event => {
+  event.preventDefault();
+  if (!giftTarget || !playerGifts) return;
+  const pos = neighbors.online(giftTarget.id);
+  if (!pos || pos.distanceTo(player.pos) >= 3.5) {
+    $('giftStatus').textContent = '对方走远了，靠近后再送。';
+    return;
+  }
+  const selection = $('giftItem').value, amount = $('giftAmount').valueAsNumber;
+  if (!playerGifts.stage(giftTarget.id, selection === '@coins' ? null : selection, amount)) {
+    $('giftStatus').textContent = playerGifts.pending ? '上一份礼物还在发送，稍等一下。' : '背包里没有足够的物品，或数量无效。';
+    return;
+  }
+  giftDialog.close();
+  playerGifts.update();
+};
 const live = net.presence(p => neighbors.onPos(p));
 if (net.ok) {
-  loose.syncVillage(); pullVisitorDoors();
-  setInterval(() => { loose.syncVillage(); pullVisitorDoors(); }, 2200);
+  loose.syncVillage(); pullVisitorDoors(); playerGifts.update();
+  setInterval(() => { loose.syncVillage(); pullVisitorDoors(); playerGifts.update(); }, 2200);
   if (metMayor && assignments && !mine) net.claim(homeIdx).then(ok => { if (ok) publishMe(); });
   pullNeighbors(); readInbox();
   setInterval(pullNeighbors, 20000); setInterval(readInbox, 10000); setInterval(() => { if (metMayor) publishMe(); }, 20000);
@@ -1317,7 +1387,7 @@ const TP_MIN = 50;
 const plazaAngle = Math.atan2(ROAD_SPAWN.x, ROAD_SPAWN.z);
 const petStore = shops.find(store => store.kind === 'pet');
 function teleport(destination) {
-  if (sleeping || chestOpen || shopOpen || $('mayorVisit').open || $('powerMeter').open || $('nameUI').classList.contains('show')) return;
+  if (sleeping || chestOpen || shopOpen || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('nameUI').classList.contains('show')) return;
   if (destination === 'home' && !metMayor) return toast('🏛️ 先去镇政府找镇长领一块空地');
   const testStream = destination === 'stream';
   if (testStream && ME?.profile?.role !== 'admin') return;
@@ -2241,7 +2311,7 @@ function step(dt) {
   if (keys.KeyA || keys.ArrowLeft) mx -= 1;
   if (keys.KeyD || keys.ArrowRight) mx += 1;
   if (joy.id !== null) { mx = joy.x; my = joy.y; }
-  if (chestOpen || shopOpen || sleeping || $('mayorVisit').open || $('powerMeter').open) mx = my = 0;
+  if (chestOpen || shopOpen || sleeping || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open) mx = my = 0;
   const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
   // 体力：用光了走得很慢、跑不动、跳不起来；快用光时也跑不快
   const tired = stamina.empty, running = (keys.ShiftLeft || keys.ShiftRight) && !tired;
@@ -2371,6 +2441,7 @@ renderer.setAnimationLoop(() => {
   renderDogHud();
   homeGate.update(dt); HOME_GAPS.forEach(g => g.gate.update(dt));
   step(dt);
+  updateGiftPanel();
   // 站在哪块田旁边：显示能做什么
   nearBed = overview ? null : garden.nearest(player.pos.x, player.pos.z, player.pos.y);
   nearBox = !overview && !nearBed && garden.nearChest(player.pos.x, player.pos.z);

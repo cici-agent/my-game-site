@@ -96,9 +96,9 @@ const OTHER_ITEMS = { christmas_star: { icon: '🌟', name: '圣诞老人送的�
   bakedpotato: { icon: '🍠', name: '烤土豆' }, roastcorn: { icon: '🌽', name: '烤玉米' }, wood: { icon: '🪵', name: '木头' }, coal: { icon: '⚫', name: '煤' }, sheeppen: { icon: '🐑', name: '羊圈' }, calf: { icon: '🐮', name: '小牛' }, lamb: { icon: '🐏', name: '小羊' }, chicken_meat: { icon: '🍗', name: '生鸡肉' }, dogfood: { icon: '🦴', name: '狗粮' }, frisbee: { icon: '🥏', name: '飞盘' }, spray: { icon: '🧴', name: '杀虫剂' }, birdseed: { icon: '🌻', name: '鸟食' }, cage: { icon: '🧺', name: '鸟笼' }, cagebird: { icon: '🐦', name: '笼子里的小鸟' }, birdhouse: { icon: '🏡', name: '鸟屋' }, birdegg: { icon: '🪺', name: '鸟蛋' }, bugnet: { icon: '🥍', name: '蝴蝶网' }, butterfly: { icon: '🦋', name: '蝴蝶' }, rope: { icon: '🪢', name: '牵绳' } };
 export const itemInfo = key => {
   if (Object.hasOwn(IRRIGATORS, key)) return { icon: '🚿', name: IRRIGATORS[key].name };
-  if (OTHER_ITEMS[key]) return OTHER_ITEMS[key];
-  if (key.startsWith('seed_')) { const c = CROPS[key.slice(5)]; return { icon: '🌱', sub: c.icon, name: c.kind === 'tree' ? c.tree + '苗' : c.name + '种子', seed: true }; }
-  const c = CROPS[key]; return c ? { icon: c.icon, name: c.name } : { icon: '❓', name: key };
+  if (Object.hasOwn(OTHER_ITEMS, key)) return OTHER_ITEMS[key];
+  if (key.startsWith('seed_') && Object.hasOwn(CROPS, key.slice(5))) { const c = CROPS[key.slice(5)]; return { icon: '🌱', sub: c.icon, name: c.kind === 'tree' ? c.tree + '苗' : c.name + '种子', seed: true }; }
+  const c = Object.hasOwn(CROPS, key) ? CROPS[key] : null; return c ? { icon: c.icon, name: c.name } : { icon: '❓', name: key };
 };
 
 // ---------- 模型小工具 ----------
@@ -335,6 +335,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
   }
   st.christmas ??= {};
   const christmas = st.christmas[globalThis.__ME?.user?.id || 'guest'] ??= {};
+  st.playerGifts ??= { outgoing: null, receipts: {} };
   st.mayorFriendship ??= { points: 0 };
   const bag = createBag();
   // 以前存的背包可能比 7 格多，多出来的放不下；第一次来送一些种子
@@ -918,7 +919,7 @@ export function createGarden({ scene, plot, side = 1, rnd = Math.random, save = 
       return result.poured;
     },
   };
-  return { setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
+  return { playerGifts: st.playerGifts, setGreenhouse, syncRemote, applyRemoteGate, water, christmas, mayorFriendship: st.mayorFriendship, saveVisit: persist, stealOne, helpShoo, helpWater, snapshot, dispose, breakFence(sec) { brokenUntil = Date.now() + sec * 1000; gate.applyState({ open: true }); }, get broken() { return brokenUntil > Date.now(); }, get fenceJump() { return PEN_FENCE[st.fenceLv || 1].jump; }, bugBeds, birdEatBug, wallet, beds, update, nearest, collide, actionFor, describe, act, plan, useItem, bag, chest, box, addContainer, nearChest, moveItem, quickMove, debug, on, gateWorld, gateSpot, gateYaw, get rect() { return rect; }, toLocal, get gate() { return gate; },
     get fenceLv() { return st.fenceLv || 1; }, fencePrice: { 2: 100, 3: 300 }, fenceName: '菜园的栅栏',
     nearFence(p) { if (!rect) return false; const [lx, lz] = toLocal(p.x, p.z); return nearSegs(lx, lz, fenceEdges); },
     upgradeFence() { const l = (st.fenceLv || 1) + 1; if (!PEN_FENCE[l]) return false; st.fenceLv = l; persist(); fenceG.scale.y = PEN_FENCE[l].k; if (gate) gate.setHeight(PEN_FENCE[l].k); return true; }, get level() { return st.level; }, get speed() { return st.speed; } };

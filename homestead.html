@@ -178,8 +178,8 @@
   #chestUI .veg, .slot.ghost .veg { font-size: 26px; }
   body.touch #chestUI .grid { grid-template-columns: repeat(6, 40px); } body.touch #chestUI .grid.bagrow { grid-template-columns: repeat(7, 40px); }
   body.touch #chestUI .slot { width: 40px; height: 40px; }
-  #powerMeter, #mayorVisit { box-sizing: border-box; width: min(26rem, 92vw); max-height: 85vh; color: #382e23; border: 2px solid #846542; border-radius: 18px; background: #fff6df; padding: 20px; box-shadow: 0 14px 50px #33231266; }
-  #powerMeter::backdrop, #mayorVisit::backdrop { background: #18251b88; }
+  #playerGift, #powerMeter, #mayorVisit { box-sizing: border-box; width: min(26rem, 92vw); max-height: 85vh; color: #382e23; border: 2px solid #846542; border-radius: 18px; background: #fff6df; padding: 20px; box-shadow: 0 14px 50px #33231266; }
+  #playerGift::backdrop, #powerMeter::backdrop, #mayorVisit::backdrop { background: #18251b88; }
   #powerMeter h2, #mayorVisit h2 { margin: 0; font-size: 1.3rem; }
   #mayorVisit p { line-height: 1.5; }
   #mayorVisit button, #mayorVisit select { font: inherit; padding: 8px; border: 1px solid #a79173; border-radius: 8px; }
@@ -192,7 +192,11 @@
   #mayorVisit select { max-width: 65%; }
   #powerMeter input { width: 7em; }
   #powerMeter input, #powerMeter button { font: inherit; padding: 7px; }
-  #powerClose, #mayorClose { float: right; }
+  #givePlayerGift { position: fixed; left: 50%; bottom: 220px; transform: translateX(-50%); z-index: 9; max-width: 85vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 7px 13px; border-radius: 16px; border: 1px solid #a79173; background: #fff6df; cursor: pointer; }
+  body.touch #givePlayerGift { bottom: 262px; }
+  #playerGift form { display: grid; gap: .55rem; }
+  #playerGift select, #playerGift input, #playerGift button { font: inherit; padding: 6px; }
+  #giftClose, #powerClose, #mayorClose { float: right; }
   #mayorErrand { border-top: 1px solid #d4bd99; margin-top: 16px; padding-top: 12px; }
   #mayorErrand p { margin: 6px 0; }
 </style>
@@ -213,6 +217,19 @@
 <div id="toast"></div>
 <div id="guide"></div>
 <div id="talk"></div>
+<button id="givePlayerGift" type="button" hidden>🎁 送礼</button>
+<dialog id="playerGift" aria-labelledby="giftTitle">
+  <button id="giftClose" type="button">关闭</button>
+  <h2 id="giftTitle">送礼</h2>
+  <form id="giftForm">
+    <label for="giftItem">礼物</label>
+    <select id="giftItem"></select>
+    <label for="giftAmount">数量</label>
+    <input id="giftAmount" type="number" min="1" value="1" required>
+    <button id="giftSend">送出礼物</button>
+  </form>
+  <p id="giftStatus" role="status"></p>
+</dialog>
 <dialog id="powerMeter" aria-labelledby="powerTitle">
   <button id="powerClose" type="button">关闭</button>
   <h2 id="powerTitle">家用电表</h2>

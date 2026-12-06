@@ -318,6 +318,14 @@ export function createBirds({ scene, plot, side, garden, habitat = { blocked: ()
     catchBird(b) { const i = st.birds.indexOf(b.d); if (i < 0) return null; st.birds.splice(i, 1); st.caged.push({ kind: b.d.kind, love: b.d.love, born: b.d.born }); despawn(b); save(); return BIRD_KINDS[b.d.kind].name; },
     release(x, z) { const c = st.caged.pop(); if (!c) return null; const d = { id: st.nextId++, kind: c.kind, love: c.love, born: c.born }; st.birds.push(d); const b = spawn(d, new THREE.Vector3(x, 1, z)); flyTo(b, groundSpot(d), 'ground'); save(); return BIRD_KINDS[c.kind].name; },
     lastCaged() { const c = st.caged[st.caged.length - 1]; return c ? BIRD_KINDS[c.kind].name : '小鸟'; },
+    transferCaged(transfer, birds) {
+      st.cageTransfers ??= {};
+      if (st.cageTransfers[transfer]) return;
+      if (typeof birds === 'number') st.caged.splice(Math.max(0, st.caged.length + birds), -birds);
+      else st.caged.push(...birds.map(({kind, love, born}) => ({kind, love, born})));
+      st.cageTransfers[transfer] = true;
+      save();
+    },
     soldCaged(n) { st.caged.splice(Math.max(0, st.caged.length - n), n); save(); },
     collide(p) { if (!st.house.built) return; const dx = p.x - site.x, dz = p.z - site.z, d = Math.hypot(dx, dz); if (d < .4 && d > 1e-4) { p.x = site.x + dx / d * .4; p.z = site.z + dz / d * .4; } },
     debug: {
