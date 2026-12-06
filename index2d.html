@@ -11,6 +11,7 @@
   <title>小菜鸟 - 儿童游戏乐园</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="index.css">
+  <link rel="stylesheet" href="css/arena-card.css">
 </head>
 <body style="opacity:0;transition:opacity 0.15s">
   <!-- 导航栏 -->
@@ -89,6 +90,12 @@
       </div>
     </div>
   </section>
+
+  <div id="arcade-feature"></div>
+  <script type="module">
+    import { arenaCard } from './js/u/arena-card.js';
+    document.getElementById('arcade-feature').append(arenaCard());
+  </script>
 
   <!-- 分类导航 -->
   <nav class="category-nav">

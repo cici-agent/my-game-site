@@ -41,7 +41,7 @@ function renderGames(el, { games }) {
     el.querySelectorAll('.st-tabs button').forEach(x => x.classList.toggle('on', x === b)); show(b.dataset.k);
   });
   show('all');
-  return list.length + ' 个游戏';
+  return (list.length + 1) + ' 个游戏';
 }
 
 // ---------- 🪙 金币星球：只有赚金币的挑战，免费玩 ----------
