@@ -451,7 +451,16 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
   .operation-panel button.arena-primary{margin:6px 0}
   .operation-panel{width:min(345px,39vw)}
 }
-@media(orientation:portrait) and (max-width:900px){
+/* Leave a clear strip between the room controls and the patrol dog. */
+@media(orientation:landscape) and (min-height:459px) and (max-width:1160px){
+  #arena-panel{padding-inline:max(4vw,var(--gl))}
+  .operation-panel{width:clamp(236px,34vw,372px)}
+  .arena-kicker{font-size:12px;gap:8px}
+  .arena-deck{font-size:14px;line-height:1.55}
+  .arena-enter button{min-width:82px;padding-inline:10px}
+  .arena-source{text-wrap:balance}
+}
+@media(orientation:portrait){
   #arena-panel{align-items:safe flex-end;justify-content:center;padding-block:20px max(24px,var(--sab));background:linear-gradient(0deg,#050f15 2%,#07131bec 38%,#060d14c9 53%,transparent 77%)}
   .operation-panel{width:min(410px,100%)}
   .operation-panel h1{font-size:48px;margin:10px 0}
@@ -9837,17 +9846,18 @@ function createArenaGame(game) {
     }
     titleTime+=dt;
     const pan=.04*Math.sin(titleTime*.4);
-    if(camera.aspect<1){
+    if(camera.aspect<=1){
       camera.position.set(-35.64,1.67,6.3+pan);
       camera.lookAt(-30,-1.05,6.92);
     }else{
       const shift=THREE.MathUtils.clamp((camera.aspect-1.59)*.5,-.12,.41);
-      camera.position.set(-32.45,.95+pan*.3,6.00+pan);
-      camera.lookAt(-29.3,.96,5.78-shift);
+      const compact=THREE.MathUtils.clamp((1.58-camera.aspect)/.58,0,1);
+      camera.position.set(-32.45-1.97*compact,.95+pan*.3,6.00+pan);
+      camera.lookAt(-29.3,.96,5.78-shift-.49*compact);
     }
     if(showcase){
-      lineup.bots[1].pos.y=camera.aspect<1?2.16:2.37;
-      lineup.bots[1].pos.z=camera.aspect<1?8.16:8.48;
+      lineup.bots[1].pos.y=camera.aspect<=1?2.16:2.37;
+      lineup.bots[1].pos.z=camera.aspect<=1?8.16:8.48;
       lineup.now=performance.now();
       showcase.update(lineup,'viewer',dt);
     }
