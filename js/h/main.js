@@ -120,9 +120,9 @@ const PROP_CELL = 12;
 const propGrid = new Map();
 const propKey = (i, j) => i * 1024 + j;
 const propCell = value => Math.floor(value / PROP_CELL);
-function addPropCollider(x, z, radius) {
+function addPropCollider(x, z, radius, active) {
   const pad = radius + .55;
-  const obstacle = [x, z, radius];
+  const obstacle = [x, z, radius, active];
   for (let i = propCell(x - pad); i <= propCell(x + pad); i++) {
     for (let j = propCell(z - pad); j <= propCell(z + pad); j++) {
       const key = propKey(i, j);
@@ -448,22 +448,45 @@ const grass = (() => {
   bush.count = n; bush.castShadow = true; bush.receiveShadow = true; scene.add(bush);
 }
 
-// ---------- 外圈的树 + 远山 ----------
+// ---------- 地图里的树 + 远山 ----------
+const mapTrees = [];
 {
-  const N = 520;
+  const N = 580;
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(.35, .5, 3, 6).translate(0, 1.5, 0), mat(0x8b5a2b), N);
   const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.6, 1).translate(0, 4.6, 0), mat(0xffffff, { flatShading: true }), N);
   const crown2 = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.9, 1).translate(0, 6.6, 0), mat(0xffffff, { flatShading: true }), N);
   const col = new THREE.Color(); let n = 0;
   for (let k = 0; k < N * 4 && n < N; k++) {
-    const a = rnd() * Math.PI * 2, r = range(WR - 12, WR + 80), x = Math.sin(a) * r, z = Math.cos(a) * r;
+    const a = rnd() * Math.PI * 2, r = n < 520 ? range(WR - 12, WR + 80) : range(45, WR - 18), x = Math.sin(a) * r, z = Math.cos(a) * r;
     if (blocked(x, z, 3)) continue;
     const sc = range(.8, 1.5);
-    addPropCollider(x, z, .55 * sc);
+    const tree = { x, z, active: true };
+    addPropCollider(x, z, .55 * sc, () => tree.active);
     m4.compose(v.set(x, 0, z), q.setFromAxisAngle(up, rnd() * 6), s.set(sc, sc * range(.9, 1.2), sc));
     trunk.setMatrixAt(n, m4); crown.setMatrixAt(n, m4); crown2.setMatrixAt(n, m4);
     col.setHSL(range(.25, .32), .5, range(.28, .38)); crown.setColorAt(n, col); crown2.setColorAt(n, col.offsetHSL(0, 0, .05));
-    n++;
+    const index = n++, matrix = m4.clone(), parts = [trunk, crown, crown2];
+    tree.setActive = active => {
+      if (tree.active === active) return;
+      tree.active = active;
+      const transform = active ? matrix : new THREE.Matrix4().makeScale(0, 0, 0);
+      for (const mesh of parts) {
+        mesh.setMatrixAt(index, transform);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    };
+    tree.makeModel = () => {
+      const group = new THREE.Group();
+      matrix.decompose(group.position, group.quaternion, group.scale);
+      group.position.set(0, 0, 0);
+      for (const part of parts) {
+        const material = part.material.clone();
+        if (part.instanceColor) part.getColorAt(index, material.color);
+        group.add(new THREE.Mesh(part.geometry, material));
+      }
+      return group;
+    };
+    mapTrees.push(tree);
   }
   [trunk, crown, crown2].forEach(o => { o.count = n; o.castShadow = true; o.receiveShadow = true; scene.add(o); });
   // 远处的小山包
@@ -672,7 +695,7 @@ const updateHeldTools = createHeldTools(camera, me.rig);
 const [benchX, benchZ] = plotToWorld(homePlot, -gardenSide * 6, homePlot.size / 2 - 8);
 const outlands = createOutlands({
   scene, plot: homePlot, workbench: { x: benchX, z: benchZ }, bag: garden.bag,
-  persist: garden.saveVisit, rnd, grass,
+  persist: garden.saveVisit, rnd, grass, mapTrees,
 });
 for (const [label, x, z, face] of [
   ['简易工作台', benchX, benchZ, homePlot.rot],
@@ -2756,7 +2779,8 @@ function step(dt) {
     pond.collide(player.pos);
     grill.collide(player.pos); birds.collide(player.pos);
     shops.forEach(s => s.collide(player.pos)); hall.collide(player.pos);
-    propGrid.get(propKey(propCell(player.pos.x), propCell(player.pos.z)))?.forEach(([cx, cz, cr]) => {
+    propGrid.get(propKey(propCell(player.pos.x), propCell(player.pos.z)))?.forEach(([cx, cz, cr, active]) => {
+      if (active && !active()) return;
       const dx = player.pos.x - cx, dz = player.pos.z - cz, d = Math.hypot(dx, dz), min = cr + pr;
       if (d < min && d > 1e-4 && player.pos.y < 1.5) { player.pos.x = cx + dx / d * min; player.pos.z = cz + dz / d * min; }
     });

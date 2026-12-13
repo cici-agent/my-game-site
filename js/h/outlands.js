@@ -72,8 +72,17 @@ const specs = {
   rabbit: { item: 'rabbit_meat', amount: 1, tool: 'sword', name: '捕猎野兔', rest: 150000, strikes: 2 },
 };
 
-export function createOutlands({ scene, plot, workbench, bag, persist, rnd, grass }) {
+export function createOutlands({ scene, plot, workbench, bag, persist, rnd, grass, mapTrees = [] }) {
   const depleted = loadDepleted();
+  const savedWood = depleted.woodDrops || {};
+  const falling = [], woodDrops = [];
+  const treeNodes = mapTrees.map(tree => ({
+    id: `map-tree-${tree.x.toFixed(2)}:${tree.z.toFixed(2)}`, kind: 'tree', tree, hits: 0, x: tree.x, z: tree.z,
+  }));
+  const saveNodes = () => {
+    depleted.woodDrops = savedWood;
+    try { homesteadStorage.setItem('xcn_outland_nodes', JSON.stringify(depleted)); } catch {}
+  };
   const material = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .95, ...extra });
   const rock = material(0x37313a), dark = material(0x221f28, { side: THREE.DoubleSide });
   const floor = material(0x434047, { side: THREE.DoubleSide });
@@ -190,8 +199,54 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
       }
     }
   }
+  const logShape = new THREE.CylinderGeometry(.16, .18, .57, 7);
+  const logEnd = material(0xba8959);
+  function spawnWood(id, positions) {
+    const model = new THREE.Group();
+    positions.forEach(([x, z], index) => {
+      const log = new THREE.Mesh(logShape, [bark, logEnd, logEnd]);
+      log.position.set(x, .19, z);
+      log.rotation.set(Math.PI / 2, 0, index * .9);
+      model.add(log);
+    });
+    scene.add(model);
+    woodDrops.push({ id, model, positions });
+  }
+  for (const [id, positions] of Object.entries(savedWood)) spawnWood(id, positions.slice());
+  for (const node of treeNodes) node.tree.setActive(!(depleted[node.id] > Date.now()));
+  function fellTree(node, player) {
+    const x = node.x + (node.tree ? 0 : FOREST.x);
+    const z = node.z + (node.tree ? 0 : FOREST.z);
+    const direction = new THREE.Vector3(x - player.x, 0, z - player.z);
+    if (!direction.lengthSq()) direction.set(0, 0, 1);
+    direction.normalize();
+    const pivot = groupAt(x, 0, z);
+    const model = node.tree ? node.tree.makeModel() : node.model.clone();
+    model.position.set(0, 0, 0);
+    pivot.add(model);
+    node.tree?.setActive(false);
+    deplete(node);
+    const positions = Array.from({ length: specs.tree.amount }, (_, i) => {
+      const distance = 1.5 + i * 1.1;
+      const dropX = x + direction.x * distance, dropZ = z + direction.z * distance;
+      const scale = Math.min(1, (OUTLAND_RADIUS - 7) / Math.hypot(dropX, dropZ));
+      return [dropX * scale, dropZ * scale];
+    });
+    savedWood[node.id] = [...(savedWood[node.id] || []), ...positions];
+    saveNodes();
+    falling.push({ id: node.id, pivot, positions, age: 0,
+      axis: new THREE.Vector3(direction.z, 0, -direction.x), ownsMaterials: !!node.tree });
+  }
   function nearNode(p, item) {
     const region = inside(p) ? cave : Math.hypot(p.x - FOREST.x, p.z - FOREST.z) < 43 ? forest : null;
+    if (item === 'axe' && !inside(p) && Math.abs(p.y) < 2) {
+      const nearby = treeNodes.reduce((best, node) => {
+        if (!node.tree.active) return best;
+        const d = Math.hypot(p.x - node.x, p.z - node.z);
+        return d < (best?.distance ?? 2.8) ? { node, distance: d } : best;
+      }, null);
+      if (nearby) return nearby.node;
+    }
     if (!region) return null;
     const now = Date.now();
     let best = null, distance = 2.8, matched = null, toolDistance = 2.8;
@@ -234,6 +289,10 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
     }
     const node = action.node, spec = specs[node.kind];
     const finishing = node.hits + 1 >= spec.strikes;
+    if (finishing && node.kind === 'tree') {
+      fellTree(node, p);
+      return { worked: true, message: '树要倒了，等木头落地后走过去捡。' };
+    }
     if (finishing && !bag.add(spec.item, spec.amount)) return { message: '背包放不下，腾出空间再来。' };
     if (!finishing) {
       node.hits++;
@@ -245,10 +304,11 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
     return { worked: true, item: spec.item, amount: spec.amount };
   }
   function deplete(node) {
-    node.hits = 0; node.model.visible = false;
+    node.hits = 0;
+    if (node.model) node.model.visible = false;
     depleted[node.id] = Date.now() + specs[node.kind].rest;
     for (const id of Object.keys(depleted)) if (depleted[id] <= Date.now()) delete depleted[id];
-    try { homesteadStorage.setItem('xcn_outland_nodes', JSON.stringify(depleted)); } catch {}
+    saveNodes();
   }
 
   const tracer = new THREE.Line(new THREE.BufferGeometry().setAttribute('position',
@@ -314,6 +374,41 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
     const p = player.pos, underground = inside(p);
     forest.visible = overview || Math.hypot(p.x - FOREST.x, p.z - FOREST.z) < 175;
     const now = Date.now();
+    for (const node of treeNodes) {
+      node.tree.setActive(!(depleted[node.id] > now));
+    }
+    for (let i = falling.length - 1; i >= 0; i--) {
+      const fall = falling[i];
+      fall.age += dt;
+      const progress = Math.min(1, fall.age / .95);
+      fall.pivot.quaternion.setFromAxisAngle(fall.axis, progress ** 2 * Math.PI / 2);
+      if (fall.age < 1.10) continue;
+      fall.pivot.removeFromParent();
+      if (fall.ownsMaterials) fall.pivot.traverse(object => object.material?.dispose());
+      spawnWood(fall.id, fall.positions);
+      falling.splice(i, 1);
+    }
+    if (!overview && Math.abs(p.y) < 1.5) {
+      for (let i = woodDrops.length - 1; i >= 0; i--) {
+        const drop = woodDrops[i];
+        for (let j = drop.positions.length - 1; j >= 0; j--) {
+          const [x, z] = drop.positions[j];
+          if (Math.hypot(p.x - x, p.z - z) >= 1.05 || !bag.add('wood', 1)) continue;
+          const position = drop.positions[j];
+          drop.positions.splice(j, 1);
+          drop.model.remove(drop.model.children[j]);
+          const remaining = savedWood[drop.id];
+          const index = remaining.findIndex(([wx, wz]) => wx === position[0] && wz === position[1]);
+          if (index >= 0) remaining.splice(index, 1);
+          if (!remaining.length) delete savedWood[drop.id];
+          persist();
+          saveNodes();
+        }
+        if (drop.positions.length) continue;
+        drop.model.removeFromParent();
+        woodDrops.splice(i, 1);
+      }
+    }
     for (const node of nodes) {
       const active = !(depleted[node.id] > now);
       if (node.model.visible !== active) node.model.visible = active;
