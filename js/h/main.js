@@ -751,6 +751,7 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'KeyL' && !e.repeat && isAdmin) { toggleAdminMapPick(); return; }
   if (e.code === 'Escape' && adminMapPick) { closeAdminMapPick(); return; }
+  if (e.code === 'KeyH' && !e.repeat) { toggleFlashlight(); return; }
   if (e.code === 'KeyQ' && !e.repeat) { toggleHuntingAim(); return; }
   if (e.code === 'Escape' && aiming) { aiming = false; return; }
   if (e.code === 'KeyY' && !e.repeat) { openPlayerGift(); return; }
@@ -912,12 +913,14 @@ function outlandsAction() {
   }
   return true;
 }
-$('flashlightBtn').onclick = () => {
-  if (!outlands.inside(player.pos) || !garden.bag.count('flashlight')) return;
+function toggleFlashlight() {
+  if (!garden.bag.count('flashlight')) return;
   const enabled = outlands.toggleLight();
   $('flashlightBtn').setAttribute('aria-pressed', String(enabled));
+  $('flashlightBtn').textContent = enabled ? '🔦 关手电筒 · H' : '🔦 开手电筒 · H';
   toast(enabled ? '🔦 手电筒已打开' : '🔦 手电筒已关闭');
-};
+}
+$('flashlightBtn').onclick = toggleFlashlight;
 // 快捷栏
 // 生的和熟的看起来不一样（用户说）：熟的焦黄色、冒热气 ♨️；生的淡一点、标个“生”
 const foodLook = k => COOKED_FOOD[k] ? ' cooked' : RECIPES[k] ? ' raw' : '';
@@ -2888,7 +2891,7 @@ renderer.setAnimationLoop(() => {
   renderDogHud();
   homeGate.update(dt); HOME_GAPS.forEach(g => g.gate.update(dt));
   step(dt);
-  outlands.update(dt, t, player, overview);
+  outlands.update(dt, t, player, overview, cam.yaw);
   grass.update();
   const inMine = outlands.inside(player.pos) && !overview;
   const hunting = canUseHuntingGun();
@@ -2899,7 +2902,7 @@ renderer.setAnimationLoop(() => {
   $('huntCount').textContent = garden.bag.count('hunt_ammo') + ' 发';
   $('swingTool').hidden = overview || sleeping || shopOpen || chestOpen ||
     !SWING_TOOLS.has(selItem()) || !!document.querySelector('dialog[open]');
-  $('flashlightBtn').hidden = !inMine || !garden.bag.count('flashlight');
+  $('flashlightBtn').hidden = !garden.bag.count('flashlight');
   if (inMine) { sun.intensity *= .035; hemi.intensity *= .16; }
   updateGiftPanel();
   // 站在哪块田旁边：显示能做什么

@@ -13,7 +13,7 @@ export const OUTLAND_ITEMS = {
   pickaxe: { name: '镐子', icon: '⛏️', price: 24, use: '到矿洞采石和矿' },
   shovel: { name: '铲子', icon: '🪏', price: 16, use: '在森林挖黏土' },
   hoe: { name: '锄头', icon: '🌿', price: 14, use: '割各处的野草，收作草料' },
-  flashlight: { name: '手电筒', icon: '🔦', price: 15, use: '在矿洞选中照明，也可同时使用镐子' },
+  flashlight: { name: '手电筒', icon: '🔦', price: 15, use: '放在背包里，随时按 H 开关，可同时使用其他工具' },
   hunting_gun: { name: '猎枪', icon: '🎯', price: 55, use: '森林打猎。按 Q 切换放大瞄准，按 E 射击' },
   hunt_ammo: { name: '猎枪子弹', icon: '🟡', price: 2, bulk: true, use: '每次射击消耗一发' },
   sword: { name: '猎用短剑', icon: '⚔️', price: 30, use: '在森林捕猎野兔' },
@@ -259,7 +259,7 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
     }
     return matched || best;
   }
-  let lightOn = true;
+  let lightOn = false;
   function prompt(p, item) {
     if (benchNear(p)) return { label: '🛠️ 打开工作台', sub: '用木头和石头合成斧头、镐子和铲子', can: true, bench: true };
     if (item === 'hoe' && !inside(p)) {
@@ -271,7 +271,6 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
       const spec = specs[node.kind], can = item === spec.tool;
       return { label: spec.name, sub: can ? `还需操作 ${spec.strikes - node.hits} 次` : `选中${OUTLAND_ITEMS[spec.tool].name}再按 E`, can, node };
     }
-    if (inside(p) && !lightOn && bag.count('flashlight')) return { label: '🔦 打开手电筒', sub: '照明后可以继续采矿', can: true, lamp: true };
     if (inside(p) && !bag.count('flashlight')) return { label: '矿洞里很暗', sub: '小卖部可以买手电筒', can: false };
     return null;
   }
@@ -280,7 +279,6 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
     if (!action) return null;
     if (!action.can) return { message: action.sub };
     if (action.bench) return { bench: true };
-    if (action.lamp) { lightOn = true; return { message: '手电筒已打开。' }; }
     if (action.tuft) {
       if (!bag.add('hay', 1)) return { message: '背包满了，腾一格再割。' };
       grass.cut(action.tuft);
@@ -359,7 +357,7 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
     persist();
     return message;
   }
-  function update(dt, time, player, overview) {
+  function update(dt, time, player, overview, lightYaw = player.face) {
     shotTime += dt;
     tracer.visible = shotTime < shotTravel && !overview;
     if (tracer.visible) {
@@ -371,7 +369,7 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
       points.setXYZ(1, tracerHead.x, tracerHead.y, tracerHead.z);
       points.needsUpdate = true;
     }
-    const p = player.pos, underground = inside(p);
+    const p = player.pos;
     forest.visible = overview || Math.hypot(p.x - FOREST.x, p.z - FOREST.z) < 175;
     const now = Date.now();
     for (const node of treeNodes) {
@@ -423,12 +421,15 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
       q.y = Math.abs(Math.sin(time * (walking ? 13 : 8))) * (walking ? .38 : .14);
       node.model.rotation.y = Math.atan2(dx, dz);
     }
-    lamp.visible = underground && !overview && lightOn && bag.count('flashlight') > 0;
+    lamp.visible = !overview && lightOn && bag.count('flashlight') > 0;
     if (lamp.visible) {
       lamp.position.set(p.x, p.y + 1.7, p.z);
-      lamp.target.position.set(p.x + Math.sin(player.face) * 12, p.y - .8, p.z + Math.cos(player.face) * 12);
+      lamp.target.position.set(p.x + Math.sin(lightYaw) * 12, p.y - .8, p.z + Math.cos(lightYaw) * 12);
     }
   }
   return { inside, groundAt, benchNear, collide, prompt, act, shoot, update, workbench, nodes,
-    toggleLight() { lightOn = !lightOn; return lightOn; } };
+    toggleLight() {
+      if (bag.count('flashlight')) lightOn = !lightOn;
+      return lightOn;
+    } };
 }
