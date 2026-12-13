@@ -562,6 +562,11 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     new THREE.Vector2(.13, 0), new THREE.Vector2(.20, .10), new THREE.Vector2(.18, .28),
     new THREE.Vector2(.095, .37), new THREE.Vector2(.10, .41),
   ], 12);
+  const decorLeaf = new THREE.MeshStandardMaterial({ color: 0x497b43, roughness: .88 });
+  const leafGeometry = new THREE.SphereGeometry(1, 9, 6);
+  const rugBase = new THREE.MeshStandardMaterial({ color: 0x934e41, roughness: 1 });
+  const rugTrim = new THREE.MeshStandardMaterial({ color: 0xe0bb79, roughness: 1 });
+  const lanternPaper = new THREE.MeshStandardMaterial({ color: 0xf6cd86, roughness: .85 });
   function drawFurniture() {
     group.add(furnitureGroup);
     furnitureGroup.clear();
@@ -582,6 +587,33 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
         mesh.castShadow = true;
         model.add(mesh);
       };
+      if (entry.key === 'potted_plant') {
+        model.add(new THREE.Mesh(decorVase, decorClay));
+        for (let i = 0; i < 7; i++) {
+          const angle = i * 2.4;
+          const leaf = new THREE.Mesh(leafGeometry, decorLeaf);
+          leaf.position.set(Math.cos(angle) * .14, .44 + i * .035, Math.sin(angle) * .14);
+          leaf.scale.set(.085, .21, .045);
+          leaf.rotation.set(.46 * Math.sin(angle), angle, .55 * Math.cos(angle));
+          model.add(leaf);
+        }
+        continue;
+      }
+      if (entry.key === 'woven_rug') {
+        box(0, .083, 0, 1.6, .02, 1.05, rugBase);
+        for (const x of [-.71, .71]) box(x, .095, 0, .08, .006, 1.05, rugTrim);
+        for (const z of [-.42, 0, .42]) box(0, .095, z, 1.42, .006, .045, rugTrim);
+        continue;
+      }
+      if (entry.key === 'wood_lantern') {
+        box(0, .09, 0, .36, .10, .36);
+        box(0, .31, 0, .26, .35, .26, lanternPaper);
+        box(0, .51, 0, .38, .08, .38);
+        for (const x of [-.145, .145]) for (const z of [-.145, .145]) {
+          box(x, .30, z, .043, .44, .043);
+        }
+        continue;
+      }
       if (entry.key === 'sofa') {
         box(0, .21, 0, 1.48, .26, .79);
         box(0, .39, .04, 1.23, .24, .71, sofaFabric);
@@ -646,7 +678,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     if (!Object.hasOwn(FURNITURE_RECIPES, key)) return '';
     const [wx, wz] = toWorld(x, z);
     const ground = groundAt({ x: wx, z: wz, y: pos.y });
-    const margin = ['sofa', 'wooden_bench', 'side_table', 'wooden_chair'].includes(key) ? 1.05 : .8;
+    const margin = ['sofa', 'wooden_bench', 'side_table', 'wooden_chair', 'woven_rug'].includes(key) ? 1.05 : .8;
     if (Math.abs(x) > L.W - margin || Math.abs(z) > L.D - margin ||
         Math.abs(ground - (fyNow() + floor * floorH)) > .1 ||
         (stairs && Math.abs(x - stairs.x) < stairs.w / 2 + .65 &&
