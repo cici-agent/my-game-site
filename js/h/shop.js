@@ -83,9 +83,21 @@ export const SHOPS = {
   animal: { name: '动物小铺', icon: '🐔', a: '#4caf50', b: '#fff4c2', keeper: 'farmer', desc: '买小鸡、小牛、小羊、小猪、小鸭、鱼苗、小虾、小螃蟹，各种动物的家，饲料、剪刀、渔网' },
 };
 export const shopOf = it => it.shop || 'general';
-export function canSellAtShop(key, shop) {
-  const furniture = Object.hasOwn(FURNITURE_RECIPES, key) || key?.startsWith('house_');
-  return !!sellPrice(key) && (shop === 'furniture' ? furniture : !furniture);
+const SPECIALTY_BUYBACK = {
+  pet: new Set(['kennel', 'leash', 'bowl', 'dogfood', 'frisbee']),
+  animal: new Set([
+    ...SHOP_ITEMS.filter(item => item.shop === 'animal' && !item.animal).map(item => item.key),
+    'egg', 'goldegg', 'duckegg', 'birdegg', 'milk', 'wool', 'truffle',
+    'chicken_meat', 'beef', 'mutton', 'pork', 'duckmeat', 'fish', 'shrimp', 'crab', 'goldfish', 'cagebird', 'butterfly',
+  ]),
+};
+export function shopSalePrice(key, shop) {
+  const base = sellPrice(key);
+  if (!base || shop === 'general') return base;
+  const accepts = shop === 'furniture'
+    ? Object.hasOwn(FURNITURE_RECIPES, key) || key?.startsWith('house_')
+    : SPECIALTY_BUYBACK[shop]?.has(key);
+  return accepts ? base + Math.ceil(base / 5) : 0;
 }
 
 export function createShop({ scene, x, z, face, buildAvatar, kind = 'general', decor = null }) {

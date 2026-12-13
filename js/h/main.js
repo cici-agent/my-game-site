@@ -32,7 +32,7 @@ import { createNet, createNeighbors, DOG_RANGE } from './neighbors.js';
 import { createGrill, createCooker, RECIPES, COOKED_FOOD, FUEL, STOVES, grillSpot } from './cook.js';
 import { createRanch, pastureSpots, inPasture, RANCH_FEED, feedFor } from './ranch.js';
 import { createStamina, FOOD, MAX as STA_MAX } from './stamina.js';
-import { createShop, createStore, SHOP_ITEMS, sellPrice, SHOPS, shopOf, canSellAtShop } from './shop.js';
+import { createShop, createStore, SHOP_ITEMS, shopSalePrice, SHOPS, shopOf } from './shop.js';
 import { buildDog } from './dog.js';
 import { buildChicken } from './coop.js';
 import { DAY_SECONDS, createSky, growLight, phaseOf, clockText, gameHour, jumpTo, resetTime, darkness } from './sky.js';
@@ -2528,8 +2528,8 @@ function renderShop() {
 
   } else {
     const rows = []; const seen = new Set();
-    garden.bag.slots.forEach(sl => { if (!sl || seen.has(sl.key) || !canSellAtShop(sl.key, curShop)) return; seen.add(sl.key);
-      const info = itemInfo(sl.key), n = garden.bag.count(sl.key), p = sellPrice(sl.key);
+    garden.bag.slots.forEach(sl => { if (!sl || seen.has(sl.key) || !shopSalePrice(sl.key, curShop)) return; seen.add(sl.key);
+      const info = itemInfo(sl.key), n = garden.bag.count(sl.key), p = shopSalePrice(sl.key, curShop);
       rows.push(`<div class="row"><span class="ic">${itemIconMarkup(sl.key, info.icon)}</span><span class="nm">${info.name}<small>背包里有 ${n} 个${SHOP_ITEMS.some(x => x.key === sl.key) ? ` · 买的时候 ${SHOP_ITEMS.find(x => x.key === sl.key).price}` : ''}</small></span><span class="pr">🥕 ${p} / 个</span>
         <button data-k="${sl.key}" data-n="1">卖 1 个</button><button data-k="${sl.key}" data-n="${n}">全部卖掉（${n * p}）</button></div>`); });
     $('shopList').innerHTML = rows.join('') || (curShop === 'furniture'
@@ -2648,8 +2648,9 @@ $('shopList').addEventListener('click', e => {
     garden.bag.add(it.key, n); toast(`买到 ${n} 个${itemInfo(it.key).name}，花了 ${cost} 菜币`);
   } else {
     const k = b.dataset.k, n = +b.dataset.n;
-    if (!canSellAtShop(k, curShop) || !Number.isInteger(n) || n < 1) return;
-    if (garden.bag.take(k, n) && (k !== 'cagebird' || (birds.soldCaged(n), true))) { const proceeds = sellPrice(k) * n; garden.wallet.add(proceeds); if (Object.hasOwn(CROPS, k) && CROPS[k].kind !== 'tree') garden.recordActivity('sell', proceeds); toast(`卖掉 ${n} 个${itemInfo(k).name}，得到 ${proceeds} 菜币`); }
+    const price = shopSalePrice(k, curShop);
+    if (!price || !Number.isInteger(n) || n < 1) return;
+    if (garden.bag.take(k, n) && (k !== 'cagebird' || (birds.soldCaged(n), true))) { const proceeds = price * n; garden.wallet.add(proceeds); if (Object.hasOwn(CROPS, k) && CROPS[k].kind !== 'tree') garden.recordActivity('sell', proceeds); toast(`卖掉 ${n} 个${itemInfo(k).name}，得到 ${proceeds} 菜币`); }
   }
   renderShop(); renderBag(); renderMoney();
 });
