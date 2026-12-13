@@ -34,6 +34,8 @@ export const OUTLAND_ITEMS = {
   iron_ore: { name: '铁矿石', icon: '🪨', sell: 9 },
   clay: { name: '黏土', icon: '🟤', sell: 4 },
   sofa: { name: '布艺沙发', icon: '🛋️' },
+  wooden_chair: { name: '木椅', icon: '🪑' },
+  wooden_bench: { name: '木长凳', icon: '🪑' },
   stool: { name: '木凳', icon: '🪑' },
   side_table: { name: '小木桌', icon: '🪵' },
   clay_vase: { name: '陶花瓶', icon: '🏺' },
@@ -45,7 +47,7 @@ export const TOOL_RECIPES = {
   shovel: { wood: 2, stone: 1 },
 };
 
-export const FURNITURE_RECIPES = { stool: { wood: 4 }, side_table: { wood: 6 }, clay_vase: { clay: 3 }, sofa: { wood: 10, wool: 4 } };
+export const FURNITURE_RECIPES = { stool: { wood: 4 }, wooden_chair: { wood: 5 }, wooden_bench: { wood: 8 }, side_table: { wood: 6 }, clay_vase: { clay: 3 }, sofa: { wood: 10, wool: 4 } };
 export function craftTool(bag, tool, level = 1) {
   const recipes = level >= 2 ? { ...TOOL_RECIPES, ...FURNITURE_RECIPES } : TOOL_RECIPES;
   if (!Object.hasOwn(recipes, tool)) return 'invalid';

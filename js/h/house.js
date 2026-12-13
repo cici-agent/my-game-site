@@ -580,10 +580,13 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
         for (const x of [-.68, .68]) box(x, .48, .04, .19, .42, .80, sofaFabric);
         continue;
       }
-      const table = entry.key === 'side_table', width = table ? .98 : .58, height = table ? .78 : .46;
-      box(0, height, 0, width, .11, width);
+      const table = entry.key === 'side_table', bench = entry.key === 'wooden_bench';
+      const width = table ? .98 : bench ? 1.35 : .58;
+      const depth = bench ? .52 : width, height = table ? .78 : .46;
+      box(0, height, 0, width, .11, depth);
+      if (entry.key === 'wooden_chair') box(0, .76, -.24, .56, .56, .09);
       for (const x of [-.36, .36]) for (const z of [-.36, .36]) {
-        box(x * width, height / 2, z * width, .085, height, .085);
+        box(x * width, height / 2, z * depth, .085, height, .085);
       }
     }
   }
@@ -594,12 +597,23 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     return furniture.findIndex(entry => entry.floor === floor && Math.hypot(entry.x - x, entry.z - z) < .8);
   }
   function seatInFront(pos, facing) {
+    if (display || !inside(pos)) return null;
+    const floor = floorOf(pos.y);
     const entry = furniture[furnitureInFront(pos, facing)];
-    if (!entry || (entry.key !== 'sofa' && entry.key !== 'stool')) return null;
-    const [x, z] = toWorld(entry.x, entry.z);
-    return { x, z, y: fyNow() + entry.floor * floorH,
-      height: entry.key === 'sofa' ? .51 : .515, yaw: entry.yaw + plot.rot,
-      name: OUTLAND_ITEMS[entry.key].name };
+    if (entry && ['sofa', 'stool', 'wooden_chair', 'wooden_bench'].includes(entry.key)) {
+      const [x, z] = toWorld(entry.x, entry.z);
+      return { x, z, y: fyNow() + floor * floorH, height: .515,
+        yaw: entry.yaw + plot.rot, name: OUTLAND_ITEMS[entry.key].name };
+    }
+    const [targetX, targetZ] = toLocal(pos.x + Math.sin(facing) * 1.12, pos.z + Math.cos(facing) * 1.12);
+    const seats = { stool: { height: .48, name: '木凳' }, chair: { height: .51, name: '木椅' },
+      sofa: { height: .60, name: '沙发' } };
+    const seat = FURN[st.level].find(f => Object.hasOwn(seats, f.type) && Number(!!f.up) === floor &&
+      Math.hypot(f.x - targetX, f.z - targetZ) < .72);
+    if (!seat) return null;
+    const [x, z] = toWorld(seat.x, seat.z);
+    return { ...seats[seat.type], x, z, y: fyNow() + floor * floorH,
+      yaw: seat.ry === undefined && seat.type === 'stool' ? facing : plot.rot + (seat.ry || 0) };
   }
   function furnitureAction(pos, facing, key, bag) {
     if (display || !inside(pos)) return '';
@@ -617,7 +631,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     if (!Object.hasOwn(FURNITURE_RECIPES, key)) return '';
     const [wx, wz] = toWorld(x, z);
     const ground = groundAt({ x: wx, z: wz, y: pos.y });
-    const margin = key === 'sofa' ? 1.05 : .8;
+    const margin = ['sofa', 'wooden_bench'].includes(key) ? 1.05 : .8;
     if (Math.abs(x) > L.W - margin || Math.abs(z) > L.D - margin ||
         Math.abs(ground - (fyNow() + floor * floorH)) > .1 ||
         (stairs && Math.abs(x - stairs.x) < stairs.w / 2 + .65 &&

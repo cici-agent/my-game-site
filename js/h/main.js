@@ -990,7 +990,7 @@ $('workbenchUpgrade').onclick = () => {
   garden.saveVisit();
   renderBag();
   renderWorkbench();
-  $('workbenchStatus').textContent = '已解锁木凳、小木桌、陶花瓶和布艺沙发。';
+  $('workbenchStatus').textContent = '已解锁家具和装饰品，包括木椅与木长凳。';
 };
 function outlandsAction() {
   const result = outlands.act(player.pos, selItem());
@@ -2866,7 +2866,7 @@ function step(dt) {
   const pr = .55, nStep = Math.max(1, Math.min(12, Math.ceil(Math.hypot(vx, vz) * dt / .15)));
   const walkStartX = player.pos.x, walkStartZ = player.pos.z;
   let ramHit = null;
-  for (let k = 0; k < nStep; k++) {
+  for (let k = 0; k < nStep && !seated; k++) {
     const previousX = player.pos.x, previousZ = player.pos.z;
     player.pos.x += vx * dt / nStep; player.pos.z += vz * dt / nStep;
     outlands.collide(player.pos, previousX, previousZ);
@@ -3021,6 +3021,7 @@ renderer.setAnimationLoop(() => {
   if (gateFirst) nearBed = null;
   if (sleeping) { gateFirst = false; nearBed = null; nearBox = false; nearHouse = null; nearShop = false; nearGate = null; }
   const pr = $('prompt');
+  const seatPrompt = !overview && !sleeping && !seated && !selItem() && house.seatInFront(player.pos, player.face);
   const outlandP = !overview && !sleeping && !shopOpen && !chestOpen && !workbenchDialog.open ? outlands.prompt(player.pos, selItem()) : null;
   const dogP = !overview && !sleeping && !chestOpen && !shopOpen ? dogPrompt(selItem()) : null;
   const coopP = (!overview && !sleeping && !chestOpen && !shopOpen ? (christmas.near(player.pos) ? {can:true, label:'🎅 找圣诞老人', sub:'在屋檐下向屋顶招手'} : null) || mayorPrompt() || stealPrompt(selItem()) || cookPrompt(selItem()) : null) || (!gateFirst && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? birdPrompt(selItem()) || loosePrompt(selItem()) : null) || (!gateFirst && !dogP && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? coopPrompt(selItem()) || ranchPrompt(selItem()) || pondPrompt(selItem()) || fencePrompt() : null);
@@ -3064,11 +3065,10 @@ renderer.setAnimationLoop(() => {
     pr.classList.remove('dim'); pr.classList.add('show');
     $('actBtn').textContent = '起身'; $('actBtn').classList.add('show');
   } else if (!overview && !shopOpen && !chestOpen && !sleeping && house.inside(player.pos) &&
-    (Object.hasOwn(FURNITURE_RECIPES, selItem()) ||
+    (seatPrompt || Object.hasOwn(FURNITURE_RECIPES, selItem()) ||
       ((!selItem() || selItem() === 'glove') && house.furnitureInFront(player.pos, player.face) >= 0))) {
     const placing = Object.hasOwn(FURNITURE_RECIPES, selItem());
-    const seat = !selItem() && house.seatInFront(player.pos, player.face);
-    const label = placing ? '摆放家具' : seat ? `坐到${seat.name}上` : '收回家具';
+    const label = placing ? '摆放家具' : seatPrompt ? `坐到${seatPrompt.name}上` : '收回家具';
     pr.textContent = `按 E ${label}`;
     pr.classList.remove('dim'); pr.classList.add('show');
     $('actBtn').textContent = label; $('actBtn').classList.add('show');
