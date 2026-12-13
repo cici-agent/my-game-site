@@ -646,6 +646,7 @@ try { if (homesteadStorage.getItem('xcn_layout_v') !== '2') {
   homesteadStorage.setItem('xcn_layout_v', '2'); } } catch (e) {}
 // 修 bug 补偿：之前有个版本扔飞盘会把飞盘弄丢，有狗却哪里都找不到飞盘的，还一个（只做一次）
 try { if (dog.has && !dog.skills.fetch && !homesteadStorage.getItem('xcn_fris_fix1')) { if (!garden.bag.count('frisbee') && !garden.chest.count('frisbee') && !house.cabinet.count('frisbee')) { if (!garden.bag.add('frisbee', 1)) garden.chest.add('frisbee', 1); } homesteadStorage.setItem('xcn_fris_fix1', '1'); } } catch (e) {}
+const STANDING_EYE_HEIGHT = 2.05;
 let sleeping = null, firstPerson = false, inWater = false;
 // 三家店：菜鸟小卖部（小摊）；萌宠小屋、动物小铺是能走进去的大商店（用户说：老板要是人；有些做成大商店）
 const SHOP_DECOR = {
@@ -731,7 +732,7 @@ function fireHuntingGun() {
   const spread = aiming ? .003 : .032;
   const yaw = cam.yaw + (Math.random() - .5) * spread;
   const pitch = cam.pitch + (Math.random() - .5) * spread;
-  viewOrigin.copy(player.pos).y += 1.78;
+  viewOrigin.copy(player.pos).y += STANDING_EYE_HEIGHT;
   shotVector.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
   const sideways = aiming ? .17 : .37;
   const pitchFactor = Math.cos(cam.pitch), forward = 1.5;
@@ -2825,7 +2826,7 @@ function step(dt) {
     me.rig.armR.rotation.z = .2 + swing * .13;
   }
   if (firstView) {   // 第一人称：眼睛的位置，往镜头方向看
-    const eyeY = sleeping ? sleeping.y + 1.2 : player.pos.y + 1.78, p = cam.pitch;
+    const eyeY = sleeping ? sleeping.y + 1.2 : player.pos.y + STANDING_EYE_HEIGHT, p = cam.pitch;
     camera.position.set(player.pos.x, eyeY, player.pos.z);
     camera.lookAt(player.pos.x + Math.sin(cam.yaw) * Math.cos(p), eyeY - Math.sin(p), player.pos.z + Math.cos(cam.yaw) * Math.cos(p));
     return;
