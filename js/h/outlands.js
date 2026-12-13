@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DAY_SECONDS } from './sky.js';
 import { homesteadStorage } from './storage.js';
 
 export const OUTLAND_RADIUS = 430;
@@ -171,9 +172,13 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
   mesh(cave, rough, rock, 3, 4.5, -9.6, 9, 6.8, 3.4);
   mesh(cave, rough, rock, 5, 4, 10, 11, 6.5, 3.8);
   mesh(cave, rough, rock, 7, 7, 0, 10, 2.7, 10);
-  for (let i = 0; i < 17; i++) {
-    const positions = [[54, 8], [66, 8], [68, -4], [64, -14], [68, -23], [62, -32], [54, -30],
-      [44, 14], [39, 23], [30, 25]];
+  const positions = [[54, 8], [66, 8], [68, -4], [64, -14], [68, -23], [62, -32], [54, -30],
+      [44, 14], [39, 23], [30, 25],
+      [8, 0], [14, -2], [21, 2], [27, 0], [33, -2], [37, 3], [47, 1], [50, -6],
+      [49, 5], [57, 10], [61, 6], [70, 2], [66, -8], [70, -18], [62, -21],
+      [69, -34], [58, -27], [49.5, -32], [37.5, 12], [45.5, 18], [34, 26.5], [25.5, 22]];
+  const miningKinds = new Set(['stone', 'ore', 'coal']);
+  for (let i = 0; i < positions.length + 7; i++) {
     const [x, z] = i < 7 ? [5 + i * 4.7, (i % 2 ? -1 : 1) * (4.7 + rnd() * 1.5)] : positions[i - 7];
     const kind = i > 5 && i % 2 === 0 ? 'ore' : i > 3 && i % 3 === 0 ? 'coal' : 'stone';
     const mat = { ore, coal, stone }[kind];
@@ -324,10 +329,25 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
     persist();
     return { worked: true, item: spec.item, amount: spec.amount };
   }
+  const dailyTrees = new Set([...treeNodes, ...nodes.filter(node => node.kind === 'tree')].map(node => node.id));
+  const dailyRocks = new Set(nodes.filter(node => miningKinds.has(node.kind)).map(node => node.id));
   function deplete(node) {
     node.hits = 0;
     if (node.model) node.model.visible = false;
-    depleted[node.id] = Date.now() + specs[node.kind].rest;
+    const now = Date.now();
+    const group = node.kind === 'tree' ? dailyTrees : miningKinds.has(node.kind) ? dailyRocks : null;
+    if (group) {
+      const dayMs = DAY_SECONDS * 1000;
+      const quota = node.kind === 'tree' ? 6 : 8;
+      const scheduled = new Map();
+      for (const id of group) {
+        const time = depleted[id];
+        if (time > now) scheduled.set(time, (scheduled.get(time) || 0) + 1);
+      }
+      let refresh = (Math.floor(now / dayMs) + 1) * dayMs;
+      while ((scheduled.get(refresh) || 0) >= quota) refresh += dayMs;
+      depleted[node.id] = refresh;
+    } else depleted[node.id] = now + specs[node.kind].rest;
     for (const id of Object.keys(depleted)) if (depleted[id] <= Date.now()) delete depleted[id];
     saveNodes();
   }
