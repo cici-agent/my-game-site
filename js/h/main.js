@@ -1,4 +1,4 @@
-import { SWING_TOOLS, HUNTING_GUN, createHeldTools } from './held-tools.js';
+import { AXE_SWING_MS, SWING_TOOLS, HUNTING_GUN, createHeldTools } from './held-tools.js';
 import { OUTLAND_RADIUS, FOREST, MINE, TOOL_RECIPES, craftTool, createOutlands, openMineGround, outlandReserve } from './outlands.js';
 import { createPlayerGifts } from './player-gifts.js';
 import { MISSIONS, restoreMissions, missionFarmReward } from './missions.js';
@@ -692,6 +692,7 @@ const isAdmin = ME?.profile?.role === 'admin';
 const mapRay = new THREE.Raycaster(), mapPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0));
 const mapCursor = new THREE.Vector2(), mapDestination = new THREE.Vector3();
 let aiming = false, swingStart = -Infinity, lastShot = -Infinity;
+let swingingTool = null;
 const viewOrigin = new THREE.Vector3(), shotVector = new THREE.Vector3(), shotMuzzle = new THREE.Vector3();
 function canUseHuntingGun() {
   return selItem() === HUNTING_GUN && !overview && !sleeping && !shopOpen && !chestOpen &&
@@ -791,7 +792,13 @@ function doAction() {
   if (workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
   if (sleeping) return wakeUp();
   if (canUseHuntingGun()) return fireHuntingGun();
-  if (!overview && !shopOpen && !chestOpen && SWING_TOOLS.has(selItem())) swingStart = performance.now();
+  const selectedTool = selItem();
+  if (!overview && !shopOpen && !chestOpen && SWING_TOOLS.has(selectedTool)) {
+    const now = performance.now();
+    if (selectedTool === 'axe' && swingingTool === 'axe' && now - swingStart < AXE_SWING_MS) return;
+    swingingTool = selectedTool;
+    swingStart = now;
+  }
   if (!overview && !shopOpen && !chestOpen && christmas.near(player.pos)) {
     const date = christmasDate(), record = garden.christmas;
     if (visitSanta(record, date)) garden.saveVisit();
@@ -2769,11 +2776,11 @@ function step(dt) {
   if (!hunting) aiming = false;
   const firstView = !overview && (firstPerson || inMine || hunting);
   me.root.visible = !firstView;
-  const swingTime = (performance.now() - swingStart) / 440;
+  const tool = selItem();
+  if (swingingTool && tool !== swingingTool) swingingTool = null;
+  const swingTime = tool === swingingTool ? (performance.now() - swingStart) / (tool === 'axe' ? AXE_SWING_MS : 440) : 1;
   const swing = swingTime < 1 ? Math.sin(swingTime * Math.PI) : 0;
   const recoil = Math.max(0, 1 - (performance.now() - lastShot) / 210);
-  const tool = selItem();
-  updateHeldTools(!overview && !sleeping && (SWING_TOOLS.has(tool) || hunting) ? tool : null, firstView, swing, recoil, aiming);
   const targetZoom = aiming ? 2.15 : 1;
   if (camera.zoom !== targetZoom) {
     camera.zoom = Math.abs(camera.zoom - targetZoom) < .001 ? targetZoom
@@ -2782,9 +2789,11 @@ function step(dt) {
   }
   if (me.rig.shadow) { me.rig.shadow.position.y = .02 - player.pos.y; me.rig.shadow.material.opacity = .25 / (1 + player.pos.y * .3); }
   me.animate(dt, Math.min(1, speed / WALK), !player.ground, false);
+  updateHeldTools(!overview && !sleeping && (SWING_TOOLS.has(tool) || hunting) ? tool : null,
+    firstView, swing, recoil, aiming, Math.min(1, swingTime));
   // 第三人称镜头：在人物身后，可以抬头看天
   camLook.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
-  if (!sleeping && SWING_TOOLS.has(tool)) {
+  if (!sleeping && SWING_TOOLS.has(tool) && tool !== 'axe') {
     me.rig.armR.rotation.x = -.72 - swing * 2.15;
     me.rig.armR.rotation.z = .2 + swing * .13;
   }

@@ -3,6 +3,23 @@ import * as THREE from 'three';
 export const SWING_TOOLS = new Set(['axe', 'pickaxe', 'shovel', 'hoe', 'sword']);
 export const HUNTING_GUN = 'hunting_gun';
 
+export const AXE_SWING_MS = 550;
+
+// Relative to the resting grip: draw back, strike, settle, then recover.
+const AXE_POSES = [
+  { at: 0, x: .25, y: -.27, z: -1.02, pitch: -.48, yaw: -.22, roll: .34, shoulder: -.76, elbow: .22, wrist: .36 },
+  { at: .28, x: .36, y: -.17, z: -.96, pitch: -.57, yaw: -.55, roll: .12, shoulder: -1.66, elbow: .39, wrist: .19 },
+  { at: .55, x: .08, y: -.26, z: -1.14, pitch: -.93, yaw: .16, roll: .77, shoulder: -1.12, elbow: -.16, wrist: .75 },
+  { at: .71, x: .11, y: -.35, z: -1.06, pitch: -.77, yaw: .21, roll: .86, shoulder: -.56, elbow: -.05, wrist: .69 },
+  { at: 1, x: .25, y: -.27, z: -1.02, pitch: -.48, yaw: -.22, roll: .34, shoulder: -.76, elbow: .22, wrist: .36 },
+];
+function sampleAxePose(progress, pose) {
+  const index = AXE_POSES.findIndex(frame => frame.at >= progress);
+  const end = AXE_POSES[Math.max(1, index)], start = AXE_POSES[Math.max(0, index - 1)];
+  const blend = THREE.MathUtils.smoothstep(progress, start.at, end.at);
+  for (const key of Object.keys(pose)) pose[key] = THREE.MathUtils.lerp(start[key], end[key], blend);
+}
+
 export function createHeldTools(camera, rig) {
   const hand = rig.handR;
   const material = color => new THREE.MeshBasicMaterial({ color });
@@ -37,6 +54,11 @@ export function createHeldTools(camera, rig) {
   supportGrip.scale.x = -1;
   view.add(viewTool, primaryGrip, supportGrip);
   camera.add(view);
+  const axeForearm = new THREE.Mesh(sleeveGeometry, sleeveMaterial);
+  camera.add(axeForearm);
+  const armBase = new THREE.Vector3(), armDirection = new THREE.Vector3();
+  const axis = new THREE.Vector3(0, 1, 0);
+  const axePose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, shoulder: 0, elbow: 0, wrist: 0 };
   hand.add(held);
   const models = new Map();
   for (const item of [...SWING_TOOLS, HUNTING_GUN]) {
@@ -85,7 +107,7 @@ export function createHeldTools(camera, rig) {
     models.set(item, model);
   }
   let current;
-  return function update(item, firstPerson, swing, recoil, aimed) {
+  return function update(item, firstPerson, swing, recoil, aimed, axeProgress) {
     if (item !== current) {
       current = item;
       held.clear();
@@ -101,10 +123,30 @@ export function createHeldTools(camera, rig) {
     held.rotation.set(gun ? Math.PI : .42, 0, gun ? 0 : .17);
     primaryGrip.position.set(0, gun ? -.05 : 0, gun ? .084 : 0);
     primaryGrip.rotation.set(gun ? -.3 : 0, gun ? -.22 : 0, 0);
+    primaryGrip.children[0].visible = item !== 'axe';
     supportGrip.visible = gun;
     supportGrip.position.set(0, .005, -.30);
     supportGrip.rotation.set(.18, .32, -.25);
     view.position.set(gun && aimed ? .17 : .37, gun ? -.29 : -.48 + swing * .3, -.96 + recoil * .16);
     view.rotation.set(gun ? recoil * .18 : -.42 - swing * 1.7, 0, gun ? 0 : -.28 + swing * .45);
+    axeForearm.visible = item === 'axe' && firstPerson;
+    if (item === 'axe') {
+      sampleAxePose(axeProgress, axePose);
+      // Keep the wrist near the bottom of the viewport even on a narrow screen.
+      const framing = Math.min(1, camera.aspect);
+      view.position.set(axePose.x * framing, axePose.y, axePose.z);
+      view.rotation.set(axePose.pitch, axePose.yaw, axePose.roll);
+      armBase.set(.46 * framing, -.51, -.63);
+      armDirection.subVectors(view.position, armBase);
+      axeForearm.position.copy(armBase).lerp(view.position, .5);
+      axeForearm.scale.y = armDirection.length() / .44;
+      axeForearm.quaternion.setFromUnitVectors(axis, armDirection.normalize());
+      held.rotation.set(axePose.wrist, -.22, .16);
+      if (!firstPerson) {
+        rig.armR.rotation.x = axePose.shoulder;
+        rig.armR.rotation.z = axePose.elbow;
+      }
+    }
+
   };
 }
