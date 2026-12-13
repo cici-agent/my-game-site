@@ -11,7 +11,7 @@ import { BUCKET_UPGRADES, IRRIGATORS } from './irrigation.js';
 const SEED_PRICE = { radish: 3, lettuce: 4, carrot: 5, potato: 6, tomato: 10, corn: 12, strawberry: 14, pumpkin: 30, watermelon: 50, apple: 40, orange: 50, peach: 70, cherry: 90 };
 export const SHOP_ITEMS = [
   ...Object.entries(OUTLAND_ITEMS).filter(([, item]) => item.price).map(([key, item]) =>
-    ({ key, price: item.price, lv: 1, once: true, note: item.use })),
+    ({ key, price: item.price, lv: 1, once: !item.bulk, note: item.use })),
 
   ...Object.entries(MARKET_FOOD).map(([key, food]) => ({
     key, price: food.price, lv: 1, note: `即食 · 吃一份最多恢复 ${food.stamina} 点体力`,

@@ -138,6 +138,16 @@
   #travel button { border: 0; background: #57418a; color: white; padding: 7px 9px; border-radius: 12px; font: inherit; font-size: 13px; cursor: pointer; }
   #travel #tpPlazaBtn { background: #306f94; }
   #travel #tpPetBtn { background: #9e476a; }
+  #huntHud { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
+  #huntHud.aimed { background: radial-gradient(circle at center, transparent 0 29vmin, #161a19ee 30vmin); }
+  #huntReticle { position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); color: white; filter: drop-shadow(0 0 2px #000); }
+  #huntReticle::before, #huntReticle::after { content: ''; position: absolute; background: currentColor; }
+  #huntReticle::before { width: 100%; height: 2px; top: 11px; }
+  #huntReticle::after { height: 100%; width: 2px; left: 11px; }
+  #huntControls, #swingTool { position: absolute; right: 16px; bottom: max(142px, 24vh); pointer-events: auto; }
+  #swingTool { position: fixed; z-index: 9; }
+  #huntControls button, #swingTool { background: #25334c; color: white; border: 0; border-radius: 16px; padding: 9px; cursor: pointer; font: inherit; }
+  #huntCount { display: block; text-align: right; color: white; text-shadow: 0 1px 3px #000; }
   #flashlightBtn { position: fixed; right: 16px; top: calc(var(--top-h) + 160px); z-index: 9; border: 0; border-radius: 20px; padding: 8px 12px; background: #25334c; color: white; cursor: pointer; }
   #workbenchRecipes { display: grid; gap: 8px; }
   #workbenchRecipes button { text-align: left; padding: 10px; border: 1px solid #a79173; border-radius: 8px; background: #fffdf5; color: inherit; font: inherit; }
@@ -301,6 +311,14 @@
 <div id="money"></div>
 <div id="clock"></div>
 <div id="sta" title="体力：走路、跑步、干活会用掉；睡觉、吃菜能回来"><span>💪</span><div class="bar"><i></i></div><b>100</b></div>
+<div id="huntHud" hidden>
+  <span id="huntReticle" aria-hidden="true"></span>
+  <div id="huntControls"><span id="huntCount"></span>
+    <button type="button" id="huntAim" aria-pressed="false">放大瞄准 · Q</button>
+    <button type="button" id="huntFire">射击 · E</button>
+  </div>
+</div>
+<button type="button" id="swingTool" hidden>挥动工具 · E</button>
 <button id="flashlightBtn" type="button" aria-pressed="true" hidden>🔦 手电筒</button>
 <dialog id="workbenchDialog" aria-labelledby="workbenchTitle">
   <h2 id="workbenchTitle">简易工作台</h2>

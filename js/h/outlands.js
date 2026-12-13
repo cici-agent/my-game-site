@@ -14,6 +14,8 @@ export const OUTLAND_ITEMS = {
   shovel: { name: '铲子', icon: '🪏', price: 16, use: '在森林挖黏土' },
   hoe: { name: '锄头', icon: '🌿', price: 14, use: '割各处的野草，收作草料' },
   flashlight: { name: '手电筒', icon: '🔦', price: 15, use: '在矿洞选中照明，也可同时使用镐子' },
+  hunting_gun: { name: '猎枪', icon: '🎯', price: 55, use: '森林打猎。按 Q 切换放大瞄准，按 E 射击' },
+  hunt_ammo: { name: '猎枪子弹', icon: '🟡', price: 2, bulk: true, use: '每次射击消耗一发' },
   sword: { name: '猎用短剑', icon: '⚔️', price: 30, use: '在森林捕猎野兔' },
   stone: { name: '石头', icon: '🪨', sell: 3 },
   iron_ore: { name: '铁矿石', icon: '🪨', sell: 9 },
@@ -238,14 +240,67 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
       if (node.kind === 'rabbit') node.fleeUntil = performance.now() + 2000;
       return { worked: true, message: `${spec.name} · 还需 ${spec.strikes - node.hits} 次` };
     }
-    node.hits = 0; node.model.visible = false;
-    depleted[node.id] = Date.now() + spec.rest;
-    for (const id of Object.keys(depleted)) if (depleted[id] <= Date.now()) delete depleted[id];
-    try { homesteadStorage.setItem('xcn_outland_nodes', JSON.stringify(depleted)); } catch {}
+    deplete(node);
     persist();
     return { worked: true, item: spec.item, amount: spec.amount };
   }
+  function deplete(node) {
+    node.hits = 0; node.model.visible = false;
+    depleted[node.id] = Date.now() + specs[node.kind].rest;
+    for (const id of Object.keys(depleted)) if (depleted[id] <= Date.now()) delete depleted[id];
+    try { homesteadStorage.setItem('xcn_outland_nodes', JSON.stringify(depleted)); } catch {}
+  }
+
+  const tracer = new THREE.Line(new THREE.BufferGeometry().setAttribute('position',
+    new THREE.BufferAttribute(new Float32Array(6), 3)), new THREE.LineBasicMaterial({ color: 0xffcf7d }));
+  tracer.frustumCulled = false;
+  tracer.visible = false;
+  scene.add(tracer);
+  let tracerUntil = 0;
+  const ray = new THREE.Ray(), sphereBounds = new THREE.Sphere(), intersection = new THREE.Vector3();
+  function shoot(origin, direction) {
+    if (!bag.take('hunt_ammo')) return '子弹用完了，可以去小卖部补充。';
+    ray.set(origin, direction);
+    let target = null, distance = 52;
+    if (Math.hypot(origin.x - FOREST.x, origin.z - FOREST.z) < 78) {
+      for (const node of nodes) {
+        if ((node.kind !== 'rabbit' && node.kind !== 'tree') || depleted[node.id] > Date.now()) continue;
+        const position = node.model.position, tree = node.kind === 'tree';
+        const center = sphereBounds.center.set(FOREST.x + position.x, position.y + (tree ? 1.5 : .56), FOREST.z + position.z);
+        if (tree) {
+          const along = ((center.x - origin.x) * direction.x + (center.z - origin.z) * direction.z)
+            / Math.max(.001, direction.x ** 2 + direction.z ** 2);
+          center.y = origin.y + direction.y * along;
+          if (center.y < 0 || center.y > 4) continue;
+        }
+        sphereBounds.radius = tree ? .49 : .65;
+        if (!ray.intersectSphere(sphereBounds, intersection)) continue;
+        const d = origin.distanceTo(intersection);
+        if (d < distance) { target = node; distance = d; }
+      }
+    }
+    if (direction.y < 0 && origin.y > 0) {
+      const ground = -origin.y / direction.y;
+      if (ground < distance) { target = null; distance = ground; }
+    }
+    const end = ray.at(distance, intersection), points = tracer.geometry.attributes.position;
+    points.setXYZ(0, origin.x, origin.y - .13, origin.z);
+    points.setXYZ(1, end.x, end.y, end.z);
+    points.needsUpdate = true;
+    tracer.visible = true;
+    tracerUntil = performance.now() + 120;
+    let message = target ? '子弹被树挡住了。' : '没有打中。';
+    if (target?.kind === 'rabbit') {
+      if (bag.add('rabbit_meat', 1)) {
+        deplete(target);
+        message = '打中野兔，获得 1 份野兔肉。';
+      } else message = '打中野兔了，背包满了，腾出空位再来。';
+    }
+    persist();
+    return message;
+  }
   function update(dt, time, player, overview) {
+    tracer.visible = performance.now() < tracerUntil;
     const p = player.pos, underground = inside(p);
     forest.visible = overview || Math.hypot(p.x - FOREST.x, p.z - FOREST.z) < 175;
     const now = Date.now();
@@ -269,6 +324,6 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
       lamp.target.position.set(p.x + Math.sin(player.face) * 12, p.y - .8, p.z + Math.cos(player.face) * 12);
     }
   }
-  return { inside, groundAt, benchNear, collide, prompt, act, update, workbench, nodes,
+  return { inside, groundAt, benchNear, collide, prompt, act, shoot, update, workbench, nodes,
     toggleLight() { lightOn = !lightOn; return lightOn; } };
 }

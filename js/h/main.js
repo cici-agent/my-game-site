@@ -1,3 +1,4 @@
+import { SWING_TOOLS, HUNTING_GUN, createHeldTools } from './held-tools.js';
 import { OUTLAND_RADIUS, FOREST, MINE, TOOL_RECIPES, craftTool, createOutlands, openMineGround, outlandReserve } from './outlands.js';
 import { createPlayerGifts } from './player-gifts.js';
 import { MISSIONS, restoreMissions, missionFarmReward } from './missions.js';
@@ -666,6 +667,8 @@ if (metMayor) { [LAY.spawn.x, LAY.spawn.z] = garden.gateWorld(); LAY.spawn.yaw =
 // 菜鸟家园使用自己的农夫形象。
 const me = buildAvatar('farmer');
 scene.add(me.root);
+scene.add(camera);
+const updateHeldTools = createHeldTools(camera, me.rig.handR);
 const [benchX, benchZ] = plotToWorld(homePlot, -gardenSide * 6, homePlot.size / 2 - 8);
 const outlands = createOutlands({
   scene, plot: homePlot, workbench: { x: benchX, z: benchZ }, bag: garden.bag,
@@ -685,6 +688,27 @@ const workbenchDialog = $('workbenchDialog');
 const player = { pos: new THREE.Vector3(LAY.spawn.x, 0, LAY.spawn.z), vy: 0, ground: true, face: LAY.spawn.yaw };
 const keys = {};
 let overview = false;
+let aiming = false, swingStart = -Infinity, lastShot = -Infinity;
+const viewOrigin = new THREE.Vector3(), shotVector = new THREE.Vector3();
+function canUseHuntingGun() {
+  return selItem() === HUNTING_GUN && !overview && !sleeping && !shopOpen && !chestOpen &&
+    !$('nameUI').classList.contains('show') && !document.querySelector('dialog[open]');
+}
+function toggleHuntingAim() {
+  if (canUseHuntingGun()) aiming = !aiming;
+}
+function fireHuntingGun() {
+  if (!canUseHuntingGun() || performance.now() - lastShot < 520) return;
+  if (!garden.bag.count('hunt_ammo')) return toast('子弹用完了，可以去小卖部补充。');
+  lastShot = performance.now();
+  const spread = aiming ? .003 : .032;
+  const yaw = cam.yaw + (Math.random() - .5) * spread;
+  const pitch = cam.pitch + (Math.random() - .5) * spread;
+  viewOrigin.copy(player.pos).y += 1.78;
+  shotVector.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  toast(outlands.shoot(viewOrigin, shotVector));
+  renderBag();
+}
 const cam = { yaw: LAY.spawn.yaw, pitch: .3, dist: 13 };   // 离得远一点：整个人从头到脚都看得见   // 相机在玩家南边，看向北边的广场
 addEventListener('keydown', e => {
   if (workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
@@ -693,6 +717,8 @@ addEventListener('keydown', e => {
     if (e.code === 'Escape') closeShop();
     return;
   }
+  if (e.code === 'KeyQ' && !e.repeat) { toggleHuntingAim(); return; }
+  if (e.code === 'Escape' && aiming) { aiming = false; return; }
   if (e.code === 'KeyY' && !e.repeat) { openPlayerGift(); return; }
   keys[e.code] = true;
   { const m = /^Digit([1-9])$/.exec(e.code); if (m && !e.repeat) select(+m[1] - 1); }   // 1~9 选第 1~9 格
@@ -717,7 +743,9 @@ let drag = null;
 canvas.addEventListener('pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
   if (!drag || drag.id !== e.pointerId) return;
-  cam.yaw -= (e.clientX - drag.x) * .006; cam.pitch = THREE.MathUtils.clamp(cam.pitch + (e.clientY - drag.y) * .004, -1.05, 1.1);
+  const sensitivity = aiming ? .48 : 1;
+  cam.yaw -= (e.clientX - drag.x) * .006 * sensitivity;
+  cam.pitch = THREE.MathUtils.clamp(cam.pitch + (e.clientY - drag.y) * .004 * sensitivity, -1.05, 1.1);
   drag.x = e.clientX; drag.y = e.clientY;
 });
 ['pointerup', 'pointercancel'].forEach(ev => canvas.addEventListener(ev, () => drag = null));
@@ -749,6 +777,8 @@ function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.
 function doAction() {
   if (workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
   if (sleeping) return wakeUp();
+  if (canUseHuntingGun()) return fireHuntingGun();
+  if (!overview && !shopOpen && !chestOpen && SWING_TOOLS.has(selItem())) swingStart = performance.now();
   if (!overview && !shopOpen && !chestOpen && christmas.near(player.pos)) {
     const date = christmasDate(), record = garden.christmas;
     if (visitSanta(record, date)) garden.saveVisit();
@@ -800,6 +830,9 @@ function doAction() {
   renderBag();
 }
 $('actBtn').addEventListener('click', () => doAction());
+$('huntAim').onclick = toggleHuntingAim;
+$('huntFire').onclick = fireHuntingGun;
+$('swingTool').onclick = doAction;
 function renderWorkbench() {
   const label = item => itemInfo(item).name;
   $('workbenchRecipes').replaceChildren(...Object.entries(TOOL_RECIPES).map(([tool, ingredients]) => {
@@ -2625,7 +2658,7 @@ function step(dt) {
   if (len > .05) {
     let d = Math.atan2(vx, vz) - player.face; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
     player.face += d * Math.min(1, dt * 12);
-    if (firstPerson) player.face = cam.yaw;
+    if (firstPerson || canUseHuntingGun()) player.face = cam.yaw;
     else if (my > .3 && !drag) { let dy = player.face - cam.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; cam.yaw += dy * dt * 1.2; }
   }
   // 跳跃 / 重力
@@ -2679,12 +2712,27 @@ function step(dt) {
     me.root.position.set(sleeping.x + Math.cos(sleeping.yaw) * .75, sleeping.y + sleeping.top, sleeping.z - Math.sin(sleeping.yaw) * .75);
   }
   const inMine = outlands.inside(player.pos);
-  me.root.visible = !(firstPerson || inMine) || overview;
+  const hunting = canUseHuntingGun();
+  if (!hunting) aiming = false;
+  const firstView = !overview && (firstPerson || inMine || hunting);
+  me.root.visible = !firstView;
+  const swingTime = (performance.now() - swingStart) / 440;
+  const swing = swingTime < 1 ? Math.sin(swingTime * Math.PI) : 0;
+  const recoil = Math.max(0, 1 - (performance.now() - lastShot) / 210);
+  const tool = selItem();
+  updateHeldTools(!overview && !sleeping && (SWING_TOOLS.has(tool) || hunting) ? tool : null, firstView, swing, recoil, aiming);
+  const targetZoom = aiming ? 2.15 : 1;
+  if (camera.zoom !== targetZoom) {
+    camera.zoom = Math.abs(camera.zoom - targetZoom) < .001 ? targetZoom
+      : THREE.MathUtils.lerp(camera.zoom, targetZoom, Math.min(1, dt * 15));
+    camera.updateProjectionMatrix();
+  }
   if (me.rig.shadow) { me.rig.shadow.position.y = .02 - player.pos.y; me.rig.shadow.material.opacity = .25 / (1 + player.pos.y * .3); }
   me.animate(dt, Math.min(1, speed / WALK), !player.ground, false);
   // 第三人称镜头：在人物身后，可以抬头看天
   camLook.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
-  if ((firstPerson || inMine) && !overview) {   // 第一人称：眼睛的位置，往镜头方向看
+  if (swing && !sleeping) me.rig.armR.rotation.x -= swing * 2.6;
+  if (firstView) {   // 第一人称：眼睛的位置，往镜头方向看
     const eyeY = sleeping ? sleeping.y + 1.2 : player.pos.y + 1.78, p = cam.pitch;
     camera.position.set(player.pos.x, eyeY, player.pos.z);
     camera.lookAt(player.pos.x + Math.sin(cam.yaw) * Math.cos(p), eyeY - Math.sin(p), player.pos.z + Math.cos(cam.yaw) * Math.cos(p));
@@ -2753,6 +2801,14 @@ renderer.setAnimationLoop(() => {
   outlands.update(dt, t, player, overview);
   grass.update();
   const inMine = outlands.inside(player.pos) && !overview;
+  const hunting = canUseHuntingGun();
+  $('huntHud').hidden = !hunting;
+  $('huntHud').classList.toggle('aimed', aiming);
+  $('huntAim').setAttribute('aria-pressed', String(aiming));
+  $('huntAim').textContent = aiming ? '退出瞄准 · Q' : '放大瞄准 · Q';
+  $('huntCount').textContent = garden.bag.count('hunt_ammo') + ' 发';
+  $('swingTool').hidden = overview || sleeping || shopOpen || chestOpen ||
+    !SWING_TOOLS.has(selItem()) || !!document.querySelector('dialog[open]');
   $('flashlightBtn').hidden = !inMine || !garden.bag.count('flashlight');
   if (inMine) { sun.intensity *= .035; hemi.intensity *= .16; }
   updateGiftPanel();
