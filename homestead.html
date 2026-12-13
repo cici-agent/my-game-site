@@ -373,6 +373,12 @@
   <div class="t">菜园等级</div><div class="row" id="dbgLv"></div>
   <div class="t">生长速度（只影响你自己的测试）</div><div class="row" id="dbgSp"></div>
   <div class="t">时间（只改你自己看到的）</div><div class="row" id="dbgTime"><button data-h="6.3">早上</button><button data-h="12">中午</button><button data-h="19.6">黄昏</button><button data-h="0">半夜</button><button data-h="real">真实时间</button></div>
+  <div class="row">
+    <label for="dbgMaterial">制作材料</label>
+    <select id="dbgMaterial"></select>
+    <input id="dbgMaterialCount" type="number" min="1" max="999" step="1" value="20" aria-label="材料数量" style="width: 4.5em">
+    <button id="dbgGiveMaterial" type="button">领取材料</button>
+  </div>
   <div class="row"><button id="dbgSeeds">🎁 送种子</button><button id="dbgTrees">🌳 送树苗</button><button id="dbgCandle">🕯 送蜡烛</button><button id="dbgWorkbench" type="button">🛠️ 直接升级工作台</button><button id="dbgMoney">🥕 送 100 菜币</button><button id="dbgReset">🗑 重置菜园</button><button id="dbgNewbie">🧭 重新当新手（随机换空地、找镇长）</button></div>
   <div class="t">房子等级（点一下就换成那一级）</div><div class="row" id="dbgHouse"></div>
   <div class="row"><button id="dbgOil">🛢️ 送灯油</button><button id="dbgStaFull">💪 体力加满</button><button id="dbgStaLow">😩 体力清空</button></div>

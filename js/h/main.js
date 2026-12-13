@@ -2732,6 +2732,28 @@ if (ME?.profile?.role === 'admin') {
   }
   renderDbg();
   $('dbgSeeds').onclick = () => { const n = garden.debug.giveSeeds(); renderBag(); toast(n ? `🎁 送了 ${n} 种种子，每种 5 颗` : '🎒 背包满了，先把东西放进箱子'); };
+  const materials = new Set([
+    ...Object.keys(benchUpgrade),
+    ...Object.values(TOOL_RECIPES).flatMap(recipe => Object.keys(recipe)),
+    ...Object.values(FURNITURE_RECIPES).flatMap(recipe => Object.keys(recipe)),
+    'coal', 'iron_ore',
+  ]);
+  $('dbgMaterial').replaceChildren(...[...materials].map(key => new Option(itemInfo(key).name, key)));
+  $('dbgGiveMaterial').onclick = () => {
+    const key = $('dbgMaterial').value;
+    const count = $('dbgMaterialCount').valueAsNumber;
+    if (!materials.has(key) || !Number.isInteger(count) || count < 1 || count > 999) {
+      return toast('请选择材料，并输入 1 到 999 的整数。');
+    }
+    const inBag = Math.min(count, garden.bag.room(key));
+    const inChest = count - inBag;
+    if (inChest > garden.chest.room(key)) return toast('背包和菜园箱子的空间不够。');
+    if (inBag) garden.bag.add(key, inBag);
+    if (inChest) garden.chest.add(key, inChest);
+    garden.saveVisit();
+    renderBag();
+    toast(`已领取 ${count} 个${itemInfo(key).name}${inChest ? `，其中 ${inChest} 个放入菜园箱子。` : '。'}`);
+  };
   $('dbgMoney').onclick = () => { garden.wallet.add(100); renderMoney(); toast('🥕 送了 100 菜币'); };
   $('dbgCandle').onclick = () => { const ok = house.debug.giveCandles(garden.bag); renderBag(); toast(ok ? '🕯️ 送了 3 根蜡烛' : '🎒 背包满了'); };
   $('dbgTrees').onclick = () => { if (garden.level < 2) return toast('🔒 菜园 2 级以上才能种果树'); const n = garden.debug.giveTrees(); renderBag(); toast(n ? `🌳 送了 ${n} 种树苗，每种 2 棵` : '🎒 背包满了，先把东西放进箱子'); };
