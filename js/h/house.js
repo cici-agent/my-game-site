@@ -567,19 +567,34 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   const rugBase = new THREE.MeshStandardMaterial({ color: 0x934e41, roughness: 1 });
   const rugTrim = new THREE.MeshStandardMaterial({ color: 0xe0bb79, roughness: 1 });
   const lanternPaper = new THREE.MeshStandardMaterial({ color: 0xf6cd86, roughness: .85 });
+  const TABLE_TOP = 1.105;
+  const petals = new THREE.MeshStandardMaterial({ color: 0xda768c, roughness: .85 });
+  const flowerCenter = new THREE.MeshStandardMaterial({ color: 0xf3be62 });
+  function tableAt(x, z, floor, reach = .1) {
+    if (furniture.some(entry => entry.key === 'side_table' && entry.floor === floor &&
+        Math.hypot(entry.x - x, entry.z - z) <= reach)) return TABLE_TOP;
+    const fixed = FURN[st.level].find(entry => ['table', 'kitchenTable'].includes(entry.type) &&
+      Number(!!entry.up) === floor && Math.hypot(entry.x - x, entry.z - z) <= reach);
+    return fixed ? .86 * HOUSE_FURNITURE_SCALE[fixed.type][1] : 0;
+  }
+  function tableNear(x, z, floor) {
+    const options = [
+      ...furniture.filter(entry => entry.key === 'side_table' && entry.floor === floor),
+      ...FURN[st.level].filter(entry => ['table', 'kitchenTable'].includes(entry.type) && Number(!!entry.up) === floor),
+    ];
+    return options.filter(entry => Math.hypot(entry.x - x, entry.z - z) <= .95)
+      .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+  }
   function drawFurniture() {
     group.add(furnitureGroup);
     furnitureGroup.clear();
     for (const entry of furniture) {
       if (!Object.hasOwn(FURNITURE_RECIPES, entry.key) || (entry.floor && !L.H2)) continue;
       const model = new THREE.Group();
-      model.position.set(entry.x, fyNow() + entry.floor * floorH, entry.z);
+      const surface = entry.onTable ? tableAt(entry.x, entry.z, entry.floor) : 0;
+      model.position.set(entry.x, fyNow() + entry.floor * floorH + surface, entry.z);
       model.rotation.y = entry.yaw;
       furnitureGroup.add(model);
-      if (entry.key === 'clay_vase') {
-        model.add(new THREE.Mesh(decorVase, decorClay));
-        continue;
-      }
       const box = (x, y, z, sx, sy, sz, material = decorWood) => {
         const mesh = new THREE.Mesh(decorBox, material);
         mesh.position.set(x, y, z);
@@ -587,6 +602,26 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
         mesh.castShadow = true;
         model.add(mesh);
       };
+      if (entry.key === 'clay_vase') {
+        model.add(new THREE.Mesh(decorVase, decorClay));
+        if (entry.flowers) {
+          for (const [x, y, z] of [[-.095, .62, -.04], [.085, .70, .02], [0, .78, -.065]]) {
+            box(x * .5, (y + .29) / 2, z * .5, .018, y - .29, .018, decorLeaf);
+            for (let i = 0; i < 5; i++) {
+              const angle = i * Math.PI * 2 / 5;
+              const petal = new THREE.Mesh(leafGeometry, petals);
+              petal.position.set(x + Math.cos(angle) * .045, y, z + Math.sin(angle) * .045);
+              petal.scale.set(.041, .018, .041);
+              model.add(petal);
+            }
+            const center = new THREE.Mesh(leafGeometry, flowerCenter);
+            center.position.set(x, y + .012, z);
+            center.scale.set(.033, .022, .033);
+            model.add(center);
+          }
+        }
+        continue;
+      }
       if (entry.key === 'potted_plant') {
         model.add(new THREE.Mesh(decorVase, decorClay));
         for (let i = 0; i < 7; i++) {
@@ -626,7 +661,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
       const width = table ? 1.36 : bench ? 1.63 : chair ? .87 : .73;
       const depth = table ? 1.05 : bench ? .68 : chair ? .90 : width;
       const height = table ? 1.05 : CRAFTED_SEAT_HEIGHT - .055;
-      box(0, height, 0, width, .11, depth);
+      box(0, table ? TABLE_TOP - .055 : height, 0, width, .11, depth);
       if (chair) box(0, 1.02, -.43, .86, .73, .10);
       for (const x of [-.36, .36]) for (const z of [-.36, .36]) {
         box(x * width, height / 2, z * depth, .085, height, .085);
@@ -637,8 +672,11 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     if (!inside(pos)) return -1;
     const [x, z] = toLocal(pos.x + Math.sin(facing) * 1.45, pos.z + Math.cos(facing) * 1.45);
     const floor = floorOf(pos.y);
-    return furniture.findIndex(entry => entry.floor === floor && Math.hypot(entry.x - x, entry.z - z) < .8);
+    const near = entry => entry.floor === floor && Math.hypot(entry.x - x, entry.z - z) < .8;
+    const onTable = furniture.findIndex(entry => entry.onTable && near(entry));
+    return onTable >= 0 ? onTable : furniture.findIndex(near);
   }
+  const vaseInFront = (pos, facing) => furniture[furnitureInFront(pos, facing)]?.key === 'clay_vase';
   function seatInFront(pos, facing) {
     if (display || !inside(pos)) return null;
     const floor = floorOf(pos.y);
@@ -666,16 +704,40 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     if (display || !inside(pos)) return '';
     const floor = floorOf(pos.y);
     const [x, z] = toLocal(pos.x + Math.sin(facing) * 1.45, pos.z + Math.cos(facing) * 1.45);
+    if (key === 'cut_flowers') {
+      const vase = furniture[furnitureInFront(pos, facing)];
+      if (vase?.key !== 'clay_vase') return '';
+      if (vase.flowers) return '这个花瓶已经插花了。';
+      if (!bag.take('cut_flowers', 1)) return '';
+      vase.flowers = true;
+      drawFurniture();
+      persist();
+      return '鲜花插进花瓶了。';
+    }
     if (!key || key === 'glove') {
       const index = furnitureInFront(pos, facing);
       if (index < 0) return '';
-      if (!bag.add(furniture[index].key, 1)) return '背包满了。';
+      const entry = furniture[index];
+      const items = [[entry.key, 1]];
+      if (entry.flowers) items.push(['cut_flowers', 1]);
+      if (!bag.addAll(items)) return '背包满了。';
       furniture.splice(index, 1);
       drawFurniture();
       persist();
       return '家具已收回背包。';
     }
     if (!Object.hasOwn(FURNITURE_RECIPES, key)) return '';
+    const table = key === 'clay_vase' ? tableNear(x, z, floor) : null;
+    if (table) {
+      if (furniture.some(entry => entry.onTable && entry.floor === floor &&
+          Math.hypot(entry.x - table.x, entry.z - table.z) < .1)) return '这张桌上已经放了一个花瓶。';
+      if (furniture.length >= 24) return '家里已经摆了 24 件家具。';
+      if (!bag.take(key, 1)) return '';
+      furniture.push({ key, x: table.x, z: table.z, floor, yaw: facing - plot.rot, onTable: true });
+      drawFurniture();
+      persist();
+      return '已把陶花瓶放到桌上。';
+    }
     const [wx, wz] = toWorld(x, z);
     const ground = groundAt({ x: wx, z: wz, y: pos.y });
     const margin = ['sofa', 'wooden_bench', 'side_table', 'wooden_chair', 'woven_rug'].includes(key) ? 1.05 : .8;
@@ -840,7 +902,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   };
   build();
   drawFurniture();
-  return { snapshot, syncPublic, furnitureAction, furnitureInFront, seatInFront,
+  return { snapshot, syncPublic, furnitureAction, furnitureInFront, seatInFront, vaseInFront,
     upgrade() {
       if (display || !HOUSE_NAMES[st.level + 1]) return false;
       setLevel(st.level + 1);

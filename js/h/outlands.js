@@ -41,6 +41,7 @@ export const OUTLAND_ITEMS = {
   potted_plant: { name: '绿叶盆栽', icon: '🪴', sell: 12 },
   woven_rug: { name: '编织地毯', icon: '🧶', sell: 84 },
   wood_lantern: { name: '装饰木灯笼', icon: '🏮', sell: 11 },
+  cut_flowers: { name: '鲜花', icon: '💐', price: 5, bulk: true, use: '选中鲜花，对着陶花瓶按 E 插花' },
   clay_vase: { name: '陶花瓶', icon: '🏺', sell: 16 },
   rabbit_meat: { name: '野兔肉', icon: '🥩', sell: 12 },
 };
@@ -53,6 +54,7 @@ export const TOOL_RECIPES = {
 export const FURNITURE_RECIPES = {
   stool: { wood: 4 }, wooden_chair: { wood: 5 }, wooden_bench: { wood: 8 },
   side_table: { wood: 6 }, sofa: { wood: 10, wool: 4 },
+  cut_flowers: { name: '鲜花', icon: '💐', price: 5, bulk: true, use: '选中鲜花，对着陶花瓶按 E 插花' },
   clay_vase: { clay: 3 }, potted_plant: { clay: 2, hay: 2 },
   woven_rug: { wool: 4 }, wood_lantern: { wood: 3, clay: 1 },
 };
