@@ -153,6 +153,9 @@
   #workbenchRecipes button { text-align: left; padding: 10px; border: 1px solid #a79173; border-radius: 8px; background: #fffdf5; color: inherit; font: inherit; }
   #mapTip { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 10; display: none; background: rgba(30,30,40,.82); color: #fff; padding: 8px 16px; border-radius: 14px; font-size: 14px; pointer-events: none; }
   #mapTip.show { display: block; }
+  #scene.map-pick { cursor: crosshair; }
+  #mapTravel { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 10; background: #242637e8; color: white; border-radius: 14px; padding: 10px 14px; width: max-content; max-width: 90vw; }
+  #mapTravel button { margin-left: 6px; font: inherit; cursor: pointer; }
   #tpFlash { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: radial-gradient(circle, rgba(255,255,255,.95), rgba(180,140,255,.7)); opacity: 0; }
   #tpFlash.go { animation: tpf .9s ease-out; } @keyframes tpf { 0% { opacity: 1; } 100% { opacity: 0; } }
   #dogHud { position: fixed; left: 16px; top: calc(var(--top-h) + 198px); z-index: 9; background: rgba(120,70,20,.72); color: #fff; padding: 5px 12px; border-radius: 999px; font-size: 13px; }
@@ -332,6 +335,11 @@
   <button id="tpPlazaBtn" aria-label="传送到广场（G）">⛲ 广场 G</button>
   <button id="tpPetBtn" aria-label="传送到萌宠小屋（P）">🐾 萌宠小屋 P</button>
 </nav>
+<div id="mapTravel" hidden>
+  点击地图选择传送落点
+  <button type="button" id="mapTravelMine">矿洞入口</button>
+  <button type="button" id="mapTravelCancel">取消</button>
+</div>
 <div id="mapTip">📍 红色的是你现在在的地方 · <b style="color:#f5b800">黄框</b>是你的空地 · 按 T 传送回家 · 按 G 去广场 · 按 P 去萌宠小屋 · 再按 M 回去</div>
 <div id="tpFlash"></div>
 <button id="dogHud" style="display:none" aria-controls="dogPanel" aria-expanded="false" title="点击打开小狗训练和护理"></button>
@@ -354,7 +362,7 @@
   <div class="tip">菜币只能在菜鸟家园里用，不能换金币 · 按 E 或 Esc 离开</div>
 </div></div>
 <div id="dbg" hidden><button id="dbgToggle">🧪 管理员测试</button><div class="body">
-  <div class="row"><button id="dbgStream">💧 传送到小溪边</button></div>
+  <div class="row"><button id="dbgStream">💧 传送到小溪边</button><button id="dbgMine">⛏️ 传送到矿洞</button><button id="dbgMapTravel">🗺️ 地图选点传送 (L)</button></div>
   <div class="t">天气（只影响当前测试）</div><div class="row"><select id="dbgWeather" aria-label="测试天气"></select></div>
   <div class="t">菜园等级</div><div class="row" id="dbgLv"></div>
   <div class="t">生长速度（只影响你自己的测试）</div><div class="row" id="dbgSp"></div>

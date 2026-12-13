@@ -687,9 +687,12 @@ addPropCollider(benchX, benchZ, .64);
 const workbenchDialog = $('workbenchDialog');
 const player = { pos: new THREE.Vector3(LAY.spawn.x, 0, LAY.spawn.z), vy: 0, ground: true, face: LAY.spawn.yaw };
 const keys = {};
-let overview = false;
+let overview = false, adminMapPick = false;
+const isAdmin = ME?.profile?.role === 'admin';
+const mapRay = new THREE.Raycaster(), mapPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0));
+const mapCursor = new THREE.Vector2(), mapDestination = new THREE.Vector3();
 let aiming = false, swingStart = -Infinity, lastShot = -Infinity;
-const viewOrigin = new THREE.Vector3(), shotVector = new THREE.Vector3();
+const viewOrigin = new THREE.Vector3(), shotVector = new THREE.Vector3(), shotMuzzle = new THREE.Vector3();
 function canUseHuntingGun() {
   return selItem() === HUNTING_GUN && !overview && !sleeping && !shopOpen && !chestOpen &&
     !$('nameUI').classList.contains('show') && !document.querySelector('dialog[open]');
@@ -706,7 +709,12 @@ function fireHuntingGun() {
   const pitch = cam.pitch + (Math.random() - .5) * spread;
   viewOrigin.copy(player.pos).y += 1.78;
   shotVector.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-  toast(outlands.shoot(viewOrigin, shotVector));
+  const sideways = aiming ? .17 : .37;
+  const pitchFactor = Math.cos(cam.pitch), forward = 1.5;
+  shotMuzzle.set(viewOrigin.x + Math.sin(cam.yaw) * forward * pitchFactor - Math.cos(cam.yaw) * sideways,
+    viewOrigin.y - Math.sin(cam.pitch) * forward - .24,
+    viewOrigin.z + Math.cos(cam.yaw) * forward * pitchFactor + Math.sin(cam.yaw) * sideways);
+  toast(outlands.shoot(viewOrigin, shotVector, shotMuzzle));
   renderBag();
 }
 const cam = { yaw: LAY.spawn.yaw, pitch: .3, dist: 13 };   // 离得远一点：整个人从头到脚都看得见   // 相机在玩家南边，看向北边的广场
@@ -717,6 +725,8 @@ addEventListener('keydown', e => {
     if (e.code === 'Escape') closeShop();
     return;
   }
+  if (e.code === 'KeyL' && !e.repeat && isAdmin) { toggleAdminMapPick(); return; }
+  if (e.code === 'Escape' && adminMapPick) { closeAdminMapPick(); return; }
   if (e.code === 'KeyQ' && !e.repeat) { toggleHuntingAim(); return; }
   if (e.code === 'Escape' && aiming) { aiming = false; return; }
   if (e.code === 'KeyY' && !e.repeat) { openPlayerGift(); return; }
@@ -725,7 +735,10 @@ addEventListener('keydown', e => {
   if ((e.code === 'KeyE' || e.code === 'Enter') && !e.repeat) doAction();
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (/^(Key[WASD]|Arrow)/.test(e.code)) $('hint')?.classList.add('hide');
-  if (e.code === 'KeyM' && !e.repeat && !chestOpen) overview = !overview;   // M：俯瞰整个小镇
+  if (e.code === 'KeyM' && !e.repeat && !chestOpen) {
+    if (adminMapPick) closeAdminMapPick();
+    else overview = !overview;
+  }   // M：俯瞰整个小镇
   if (e.code === 'KeyT' && !e.repeat) teleport('home');
   if (e.code === 'KeyG' && !e.repeat) teleport('plaza');
   if (e.code === 'KeyP' && !e.repeat) teleport('pet');
@@ -740,7 +753,7 @@ addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 
 // 拖动屏幕转视角、滚轮缩放
 let drag = null;
-canvas.addEventListener('pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', e => { if (adminMapPick) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
   if (!drag || drag.id !== e.pointerId) return;
   const sensitivity = aiming ? .48 : 1;
@@ -1676,7 +1689,10 @@ function removeMapLabel(sprite) {
   [[0, S / 2, S + T, T], [0, -S / 2, S + T, T], [S / 2, 0, T, S + T], [-S / 2, 0, T, S + T]].forEach(([x, z, w, d]) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, .5, d), m); b.position.set(x, 0, z); b.renderOrder = 19; g.add(b); }); }
 [...shops, hall].forEach(s => { const K = SHOPS[s.kind], [x, z] = (s.door || s.front)(); mapLabel(`${K.icon} ${K.name}`, '#ffffff', '#3a3a3a', 40).position.set(x, 30, z); });
 function updateMap(t) {
-  mapMarks.visible = overview; $('mapTip').classList.toggle('show', overview);
+  mapMarks.visible = overview;
+  $('mapTip').classList.toggle('show', overview && !adminMapPick);
+  $('mapTravel').hidden = !adminMapPick;
+  canvas.classList.toggle('map-pick', adminMapPick);
   if (!overview) return;
   for (const marker of plotMarks) {
     const own = marker.plot === homePlot && metMayor;
@@ -1710,18 +1726,50 @@ function updateMap(t) {
   meMark.position.set(player.pos.x, 70, player.pos.z); meRing.position.set(player.pos.x, 1, player.pos.z);
   const k = 1 + .25 * Math.sin(t * 5); meRing.scale.set(k, k, k);
 }
+function closeAdminMapPick() {
+  adminMapPick = false;
+  overview = false;
+}
+function toggleAdminMapPick() {
+  if (!isAdmin || sleeping || shopOpen || chestOpen || document.querySelector('dialog[open]')) return;
+  if (adminMapPick) return closeAdminMapPick();
+  Object.keys(keys).forEach(key => { keys[key] = false; });
+  $('dbg').classList.remove('open');
+  adminMapPick = true;
+  overview = true;
+}
+canvas.addEventListener('click', event => {
+  if (!isAdmin || !adminMapPick) return;
+  const rect = canvas.getBoundingClientRect();
+  mapCursor.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
+  camera.updateMatrixWorld();
+  mapRay.setFromCamera(mapCursor, camera);
+  const point = mapRay.ray.intersectPlane(mapPlane, mapDestination);
+  if (!point || Math.hypot(point.x, point.z) > EDGE) return toast('请选择地图边界以内的位置。');
+  teleport('map', point);
+});
 const TP_MIN = 50;
 const plazaAngle = Math.atan2(ROAD_SPAWN.x, ROAD_SPAWN.z);
 const petStore = shops.find(store => store.kind === 'pet');
-function teleport(destination) {
-  if (sleeping || chestOpen || shopOpen || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open || $('nameUI').classList.contains('show')) return;
+function teleport(destination, point) {
+  if (sleeping || chestOpen || shopOpen || workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open || $('nameUI').classList.contains('show')) return;
   if (destination === 'home' && !metMayor) return toast('🏛️ 先去镇政府找镇长领一块空地');
-  const testStream = destination === 'stream';
-  if (testStream && ME?.profile?.role !== 'admin') return;
-  if (!testStream && stamina.value <= TP_MIN) return toast(`💪 体力要超过 ${TP_MIN} 才能传送（现在 ${Math.floor(stamina.value)}）`);
+  const adminTravel = ['stream', 'mine', 'map'].includes(destination);
+  if (adminTravel && !isAdmin) return;
+  if (!adminTravel && stamina.value <= TP_MIN) return toast(`💪 体力要超过 ${TP_MIN} 才能传送（现在 ${Math.floor(stamina.value)}）`);
 
   let x, z, facing, label;
-  if (testStream) {
+  if (destination === 'map') {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z) || Math.hypot(point.x, point.z) > EDGE) return;
+    ({ x, z } = point);
+    facing = cam.yaw;
+    label = '地图标记位置';
+  } else if (destination === 'mine') {
+    x = MINE.x - 4;
+    z = MINE.z;
+    facing = Math.PI / 2;
+    label = '深岩矿洞入口';
+  } else if (destination === 'stream') {
     x = streamAccess.x;
     z = streamAccess.z;
     while (byStream(x, z, .8)) x += .25;
@@ -1743,14 +1791,15 @@ function teleport(destination) {
     facing = plazaAngle + Math.PI;
     label = '中心广场';
   }
-  const cost = testStream ? 0 : 32 + Math.floor(Math.random() * 7);
+  const cost = adminTravel ? 0 : 32 + Math.floor(Math.random() * 7);
   dog.releaseLead();
   if (cost) stamina.set(stamina.value - cost);
   if (loose.led) loose.unlead();
   player.pos.set(x, 0, z);
   player.vy = 0;
   player.face = cam.yaw = facing;
-  overview = false;
+  closeAdminMapPick();
+  if (adminTravel) $('dbg').classList.remove('open');
   const flash = $('tpFlash');
   flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
   renderSta();
@@ -1760,6 +1809,10 @@ $('tpBtn').onclick = () => teleport('home');
 $('tpPlazaBtn').onclick = () => teleport('plaza');
 $('tpPetBtn').onclick = () => teleport('pet');
 $('dbgStream').onclick = () => teleport('stream');
+$('dbgMine').onclick = () => teleport('mine');
+$('dbgMapTravel').onclick = toggleAdminMapPick;
+$('mapTravelCancel').onclick = closeAdminMapPick;
+$('mapTravelMine').onclick = () => teleport('mine');
 // ---------- 🪢 跑出来的动物、牵绳（用户说：门开着动物会跑出来；用牵绳牵回去） ----------
 const HOMES = { chicken: coop, cow: cows, sheep, pig: pigs, duck: ducks };
 const homeNameOf = k => k === 'chicken' ? coop.name : HOMES[k].homeName;
@@ -2647,7 +2700,7 @@ function step(dt) {
   if (keys.KeyA || keys.ArrowLeft) mx -= 1;
   if (keys.KeyD || keys.ArrowRight) mx += 1;
   if (joy.id !== null) { mx = joy.x; my = joy.y; }
-  if (chestOpen || shopOpen || sleeping || workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) mx = my = 0;
+  if (adminMapPick || chestOpen || shopOpen || sleeping || workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) mx = my = 0;
   const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
   // 体力：用光了走得很慢、跑不动、跳不起来；快用光时也跑不快
   const tired = stamina.empty, running = (keys.ShiftLeft || keys.ShiftRight) && !tired;
@@ -2743,7 +2796,8 @@ function step(dt) {
   camPos.set(camLook.x - Math.sin(cam.yaw) * cd * Math.cos(pv), camLook.y + Math.sin(pv) * cd, camLook.z - Math.cos(cam.yaw) * cd * Math.cos(pv));
   camPos.y = Math.max(camPos.y, .5);
   if (overview) { camPos.set(0, overviewHeight(), 80); camLook.set(0, 0, 0); }
-  camera.position.lerp(camPos, Math.min(1, dt * (overview ? 3 : 8)));
+  if (adminMapPick) camera.position.copy(camPos);
+  else camera.position.lerp(camPos, Math.min(1, dt * (overview ? 3 : 8)));
   if (upk > 0 && !overview) camLook.y += upk * 12;
   camera.lookAt(camLook);
 }

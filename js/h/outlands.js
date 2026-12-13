@@ -256,9 +256,11 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
   tracer.frustumCulled = false;
   tracer.visible = false;
   scene.add(tracer);
-  let tracerUntil = 0;
+  const muzzle = new THREE.Vector3(), impact = new THREE.Vector3();
+  const tracerHead = new THREE.Vector3(), tracerTail = new THREE.Vector3();
+  let shotTime = 0, shotTravel = 0;
   const ray = new THREE.Ray(), sphereBounds = new THREE.Sphere(), intersection = new THREE.Vector3();
-  function shoot(origin, direction) {
+  function shoot(origin, direction, muzzlePosition = origin) {
     if (!bag.take('hunt_ammo')) return '子弹用完了，可以去小卖部补充。';
     ray.set(origin, direction);
     let target = null, distance = 52;
@@ -283,12 +285,10 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
       const ground = -origin.y / direction.y;
       if (ground < distance) { target = null; distance = ground; }
     }
-    const end = ray.at(distance, intersection), points = tracer.geometry.attributes.position;
-    points.setXYZ(0, origin.x, origin.y - .13, origin.z);
-    points.setXYZ(1, end.x, end.y, end.z);
-    points.needsUpdate = true;
-    tracer.visible = true;
-    tracerUntil = performance.now() + 120;
+    muzzle.copy(muzzlePosition);
+    ray.at(distance, impact);
+    shotTime = 0;
+    shotTravel = Math.max(.13, muzzle.distanceTo(impact) / 75);
     let message = target ? '子弹被树挡住了。' : '没有打中。';
     if (target?.kind === 'rabbit') {
       if (bag.add('rabbit_meat', 1)) {
@@ -300,7 +300,17 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
     return message;
   }
   function update(dt, time, player, overview) {
-    tracer.visible = performance.now() < tracerUntil;
+    shotTime += dt;
+    tracer.visible = shotTime < shotTravel && !overview;
+    if (tracer.visible) {
+      const progress = shotTime / shotTravel;
+      tracerHead.lerpVectors(muzzle, impact, progress);
+      tracerTail.lerpVectors(muzzle, impact, Math.max(0, progress - .055 / shotTravel));
+      const points = tracer.geometry.attributes.position;
+      points.setXYZ(0, tracerTail.x, tracerTail.y, tracerTail.z);
+      points.setXYZ(1, tracerHead.x, tracerHead.y, tracerHead.z);
+      points.needsUpdate = true;
+    }
     const p = player.pos, underground = inside(p);
     forest.visible = overview || Math.hypot(p.x - FOREST.x, p.z - FOREST.z) < 175;
     const now = Date.now();
