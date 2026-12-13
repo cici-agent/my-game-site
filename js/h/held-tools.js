@@ -14,7 +14,7 @@ const AXE_POSES = [
   { at: 1, x: .33, y: -.30, z: -1.14, pitch: -.32, yaw: -.06, roll: .40, shoulder: -.91, elbow: .44, wrist: .36 },
 ];
 const TOOL_SWINGS = {
-  pickaxe: { lift: .17, reach: .19, pitch: .78, sweep: .06, shoulder: .94, yaw: .34, roll: .21 },
+  pickaxe: { lift: .13, reach: .21, pitch: .58, sweep: .045, shoulder: .86, yaw: .06, roll: .06 },
   shovel: { lift: .045, reach: .26, pitch: .46, sweep: .08, shoulder: .44, yaw: .16, roll: .12 },
   hoe: { lift: .09, reach: .20, pitch: .57, sweep: .19, shoulder: .64, yaw: .18, roll: .32 },
   sword: { lift: .09, reach: .16, pitch: .34, sweep: .25, shoulder: .56, yaw: .25, roll: .18 },
@@ -111,7 +111,7 @@ export function createHeldTools(camera, rig) {
       if (item === 'shovel') {
         head(axeEdge, [[-.105,.42],[-.097,.54],[-.058,.61],[0,.64],[.058,.61],[.097,.54],[.105,.42]], .032);
       }
-      if (item === 'hoe') box(axeSteel, 0, .51, -.095, .21, .045, .24).rotation.x = .2;
+      if (item === 'hoe') box(axeSteel, 0, .51, .095, .21, .045, .24).rotation.x = -.2;
       if (item === 'sword') {
         box(steel, 0, .14, 0, .22, .04, .075);
         head(blade, [[-.05,.16],[.05,.16],[.05,.61],[0,.72],[-.05,.61]], .03);
@@ -143,7 +143,7 @@ export function createHeldTools(camera, rig) {
     supportGrip.rotation.set(.18, .32, -.25);
     view.position.set(gun && aimed ? .17 : .37, gun ? -.29 : -.48 + swing * .3, -.96 + recoil * .16);
     view.rotation.set(gun ? recoil * .18 : -.42 - swing * 1.7, 0, gun ? 0 : -.28 + swing * .45);
-    viewTool.rotation.y = 0;
+    viewTool.rotation.y = item === 'hoe' ? Math.PI : 0;
     forearm.visible = firstPerson && (item === 'axe' || !!toolSwing);
     if (toolSwing) {
       const framing = Math.min(1, camera.aspect);
@@ -154,10 +154,20 @@ export function createHeldTools(camera, rig) {
       view.position.set((.29 + toolSwing.sweep * .45 * pull - toolSwing.sweep * stroke) * framing,
         -.39 + toolSwing.lift * pull - .055 * stroke, -1.37 + .04 * pull - toolSwing.reach * stroke);
       view.rotation.set(-.52 + .21 * pull - toolSwing.pitch * stroke, toolSwing.yaw - .35 * stroke, toolSwing.roll + toolSwing.sweep * stroke);
-      held.rotation.set(.47 + toolSwing.pitch * stroke, -.22 - toolSwing.yaw, toolSwing.roll);
+      if (item === 'pickaxe') {
+        view.position.y += .09;
+        view.rotation.z = .05 + .06 * stroke;
+      }
       if (!firstPerson) {
         rig.armR.rotation.x = -1.01 - toolSwing.shoulder * pull - .36 * stroke;
         rig.armR.rotation.z = .29 + toolSwing.sweep * pull - toolSwing.sweep * stroke;
+        // Set the shaft relative to the avatar so the arm cannot swing it back into the torso.
+        axeShaft.set(.19, 1, .38 + toolSwing.pitch * stroke).normalize();
+        axeBlade.set(1, 0, 0).addScaledVector(axeShaft, -axeShaft.x).normalize();
+        axeSide.crossVectors(axeBlade, axeShaft);
+        axeBasis.makeBasis(axeBlade, axeShaft, axeSide);
+        inverseArm.copy(rig.armR.quaternion).invert();
+        held.quaternion.setFromRotationMatrix(axeBasis).premultiply(inverseArm);
       }
     }
     if (item === 'axe') {
