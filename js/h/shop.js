@@ -1,4 +1,4 @@
-import { OUTLAND_ITEMS } from './outlands.js';
+import { FURNITURE_RECIPES, OUTLAND_ITEMS } from './outlands.js';
 // ===== 菜鸟家园 · 小镇广场上的小卖部 =====
 // 卖：种子、树苗、蜡烛、杀虫剂、狗用的东西；收：背包里除了钥匙的所有东西（换菜币）。价格以后后台可改。
 import { christmasDate } from './christmas-calendar.js';
@@ -11,7 +11,7 @@ import { BUCKET_UPGRADES, IRRIGATORS } from './irrigation.js';
 const SEED_PRICE = { radish: 3, lettuce: 4, carrot: 5, potato: 6, tomato: 10, corn: 12, strawberry: 14, pumpkin: 30, watermelon: 50, apple: 40, orange: 50, peach: 70, cherry: 90 };
 export const SHOP_ITEMS = [
   ...Object.entries(OUTLAND_ITEMS).filter(([, item]) => item.price).map(([key, item]) =>
-    ({ key, price: item.price, lv: 1, once: !item.bulk, note: item.use })),
+    ({ key, price: item.price, lv: 1, once: !item.bulk, shop: item.shop, note: item.use })),
 
   ...Object.entries(MARKET_FOOD).map(([key, food]) => ({
     key, price: food.price, lv: 1, note: `即食 · 吃一份最多恢复 ${food.stamina} 点体力`,
@@ -76,12 +76,17 @@ function tex(w, h, draw) { const c = document.createElement('canvas'); c.width =
 
 // 三家店：菜鸟小卖部（种子、杂货、狗用品）、萌宠小屋（宠物）、动物小铺（农场动物）
 export const SHOPS = {
+  furniture: { name: '木匠家具店', icon: '🪑', a: '#6c8168', b: '#f7e4bc', keeper: 'farmer', desc: '买基础家具，也收购你带来的家具和装饰品' },
   general: { name: '菜鸟小卖部', icon: '🏪', a: '#e8473e', b: '#ffffff', keeper: 'chef', desc: '买种子、树苗、蜡烛、杀虫剂、菜刀、木头、煤；把东西卖掉换菜币' },
   hall: { name: '镇政府', icon: '🏛️', a: '#34588f', b: '#ffffff', keeper: 'explorer', desc: '镇长在这里：新来的找他领空地' },
   pet: { name: '萌宠小屋', icon: '🐾', a: '#ff7aa8', b: '#ffffff', keeper: 'explorer', desc: '买小狗和狗粮，也能给自家小狗洗澡、看病' },
   animal: { name: '动物小铺', icon: '🐔', a: '#4caf50', b: '#fff4c2', keeper: 'farmer', desc: '买小鸡、小牛、小羊、小猪、小鸭、鱼苗、小虾、小螃蟹，各种动物的家，饲料、剪刀、渔网' },
 };
 export const shopOf = it => it.shop || 'general';
+export function canSellAtShop(key, shop) {
+  const furniture = Object.hasOwn(FURNITURE_RECIPES, key) || key?.startsWith('house_');
+  return !!sellPrice(key) && (shop === 'furniture' ? furniture : !furniture);
+}
 
 export function createShop({ scene, x, z, face, buildAvatar, kind = 'general', decor = null }) {
   const S = SHOPS[kind];
@@ -110,6 +115,15 @@ export function createShop({ scene, x, z, face, buildAvatar, kind = 'general', d
   crate(-1.8, 1, 0xe8352b, 6); crate(-.9, 1, 0xff8a1f, 6); crate(1.8, 1, 0x7dbf3a, 6);
   for (let i = 0; i < 5; i++) add(BOX, M({ color: [0xe9d3a0, 0xd9b978][i % 2] }), [.2 + i * .28, 1.47, 1.15], [.22, .34, .04], [-.25, 0, 0]);
   [[-3.2, 2], [3.2, 2.2]].forEach(([px, pz], i) => { add(BOX, wood, [px, .3, pz], [.9, .6, .7]); for (let k = 0; k < 5; k++) add(SPH, M({ color: i ? 0xf28a1c : 0x3f8f3a }), [px - .25 + (k % 3) * .25, .7, pz - .1 + Math.floor(k / 3) * .22], [.18, .16, .18]); });
+  } else if (kind === 'furniture') {
+    // Display a stool and a small table beside the counter.
+    for (const [x, width, depth, height] of [[-2.05, .62, .60, .48], [2.02, 1.16, .8, .78]]) {
+      add(BOX, wood, [x, height, 2.15], [width, .10, depth]);
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+        add(BOX, dark, [x + dx * width * .36, height / 2, 2.15 + dz * depth * .36], [.09, height, .09]);
+      }
+    }
+    add(CYL, M({ color: 0xc07852 }), [2.02, 1.03, 2.15], [.15, .20, .43]);
   } else if (decor) decor(g, { add, M, BOX, CYL, SPH, wood, dark });
   // 老板（小厨师）站在柜台后面
   let keeper = null;

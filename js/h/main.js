@@ -32,7 +32,7 @@ import { createNet, createNeighbors, DOG_RANGE } from './neighbors.js';
 import { createGrill, createCooker, RECIPES, COOKED_FOOD, FUEL, STOVES, grillSpot } from './cook.js';
 import { createRanch, pastureSpots, inPasture, RANCH_FEED, feedFor } from './ranch.js';
 import { createStamina, FOOD, MAX as STA_MAX } from './stamina.js';
-import { createShop, createStore, SHOP_ITEMS, sellPrice, SHOPS, shopOf } from './shop.js';
+import { createShop, createStore, SHOP_ITEMS, sellPrice, SHOPS, shopOf, canSellAtShop } from './shop.js';
 import { buildDog } from './dog.js';
 import { buildChicken } from './coop.js';
 import { DAY_SECONDS, createSky, growLight, phaseOf, clockText, gameHour, jumpTo, resetTime, darkness } from './sky.js';
@@ -99,7 +99,7 @@ const SHOP_SPOTS = (() => {
   const angD = a => { let d = Math.abs(a - homeA) % 6.283; return Math.min(d, 6.283 - d); };
   cand.sort((p, q) => (p.r + angD(p.a) * 25) - (q.r + angD(q.a) * 25));
   const out = [cand[0]];
-  while (out.length < 4) { const nx = cand.filter(c => out.every(o => Math.hypot(o.x - c.x, o.z - c.z) >= 15)).sort((p, q) => Math.hypot(p.x - out[0].x, p.z - out[0].z) - Math.hypot(q.x - out[0].x, q.z - out[0].z))[0]; if (!nx) break; out.push(nx); }
+  while (out.length < 5) { const nx = cand.filter(c => out.every(o => Math.hypot(o.x - c.x, o.z - c.z) >= 15)).sort((p, q) => Math.hypot(p.x - out[0].x, p.z - out[0].z) - Math.hypot(q.x - out[0].x, q.z - out[0].z))[0]; if (!nx) break; out.push(nx); }
   // 西北角朝向村中心，留出店门、柜台及进店的空地。
   out[1] = { x: -232, z: -196, face: Math.atan2(232, 196) };
   return out;
@@ -735,7 +735,13 @@ const SHOP_DECOR = {
     return [[-W + 1.75, 1.45, 1.5, 1.5], [3.4, 1.55, .6, 1.3], [2.2, 2.4, .6, .6], [2.1, .4, .75, .2]];
   },
 };
-const shops = SHOP_SPOTS.slice(0, 3).map((s, i) => { const kind = ['general', 'pet', 'animal'][i]; const make = kind === 'general' ? createShop : createStore; return make({ scene, x: s.x, z: s.z, face: s.face, buildAvatar, kind, decor: SHOP_DECOR[kind] }); });
+const shops = [
+  ...SHOP_SPOTS.slice(0, 3).map((s, i) => {
+    const kind = ['general', 'pet', 'animal'][i], make = kind === 'general' ? createShop : createStore;
+    return make({ scene, x: s.x, z: s.z, face: s.face, buildAvatar, kind, decor: SHOP_DECOR[kind] });
+  }),
+  createShop({ scene, ...SHOP_SPOTS[4], buildAvatar, kind: 'furniture' }),
+];
 const shop = shops[0];
 let curShop = 'general';
 // 出生在自家空地里、通往菜园的小路旁边，面朝菜园
@@ -2522,11 +2528,13 @@ function renderShop() {
 
   } else {
     const rows = []; const seen = new Set();
-    garden.bag.slots.forEach(sl => { if (!sl || seen.has(sl.key) || !sellPrice(sl.key)) return; seen.add(sl.key);
+    garden.bag.slots.forEach(sl => { if (!sl || seen.has(sl.key) || !canSellAtShop(sl.key, curShop)) return; seen.add(sl.key);
       const info = itemInfo(sl.key), n = garden.bag.count(sl.key), p = sellPrice(sl.key);
       rows.push(`<div class="row"><span class="ic">${itemIconMarkup(sl.key, info.icon)}</span><span class="nm">${info.name}<small>背包里有 ${n} 个${SHOP_ITEMS.some(x => x.key === sl.key) ? ` · 买的时候 ${SHOP_ITEMS.find(x => x.key === sl.key).price}` : ''}</small></span><span class="pr">🥕 ${p} / 个</span>
         <button data-k="${sl.key}" data-n="1">卖 1 个</button><button data-k="${sl.key}" data-n="${n}">全部卖掉（${n * p}）</button></div>`); });
-    $('shopList').innerHTML = (rows.join('') || '<div class="empty">背包里没有能卖的东西。去菜园收一些菜吧！</div>') + '<div class="empty">🔑 钥匙不能卖 · 从小卖部买的东西按一半的价钱收</div>';
+    $('shopList').innerHTML = rows.join('') || (curShop === 'furniture'
+      ? '<div class="empty">背包里没有可出售的家具或装饰品。</div>'
+      : '<div class="empty">背包里没有这家店收购的物品。</div>');
   }
 }
 $('shopList').addEventListener('change', e => {
@@ -2588,7 +2596,9 @@ $('shopList').addEventListener('click', e => {
     renderShop(); renderMoney(); renderDogHud(true); return;
   }
   if (shopTab === 'buy') {
-    const it = SHOP_ITEMS[+b.dataset.i], n = +b.dataset.n, cost = it.price * n;
+    const it = SHOP_ITEMS[+b.dataset.i], n = +b.dataset.n;
+    if (!it || shopOf(it) !== curShop || !Number.isInteger(n) || n < 1) return;
+    const cost = it.price * n;
     if (Object.hasOwn(BUCKET_UPGRADES, it.key)) {
       if (garden.water.upgradeBucket(it.key)) toast(`🪣 水桶容量升到 ${garden.water.capacity} 份，去小溪就能装满。`);
       renderShop(); renderBag(); renderMoney(); return;
@@ -2638,6 +2648,7 @@ $('shopList').addEventListener('click', e => {
     garden.bag.add(it.key, n); toast(`买到 ${n} 个${itemInfo(it.key).name}，花了 ${cost} 菜币`);
   } else {
     const k = b.dataset.k, n = +b.dataset.n;
+    if (!canSellAtShop(k, curShop) || !Number.isInteger(n) || n < 1) return;
     if (garden.bag.take(k, n) && (k !== 'cagebird' || (birds.soldCaged(n), true))) { const proceeds = sellPrice(k) * n; garden.wallet.add(proceeds); if (Object.hasOwn(CROPS, k) && CROPS[k].kind !== 'tree') garden.recordActivity('sell', proceeds); toast(`卖掉 ${n} 个${itemInfo(k).name}，得到 ${proceeds} 菜币`); }
   }
   renderShop(); renderBag(); renderMoney();
