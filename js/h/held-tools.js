@@ -14,9 +14,10 @@ const AXE_POSES = [
   { at: 1, x: .33, y: -.30, z: -1.14, pitch: -.32, yaw: -.06, roll: .40, shoulder: -.91, elbow: .44, wrist: .36 },
 ];
 const TOOL_SWINGS = {
-  pickaxe: { lift: .30, reach: .23, pitch: .86, sweep: .06, shoulder: 1.22 },
-  shovel: { lift: .10, reach: .34, pitch: .46, sweep: .13, shoulder: .64 },
-  hoe: { lift: .16, reach: .24, pitch: .61, sweep: .25, shoulder: .85 },
+  pickaxe: { lift: .17, reach: .19, pitch: .78, sweep: .06, shoulder: .94, yaw: .34, roll: .21 },
+  shovel: { lift: .045, reach: .26, pitch: .46, sweep: .08, shoulder: .44, yaw: .16, roll: .12 },
+  hoe: { lift: .09, reach: .20, pitch: .57, sweep: .19, shoulder: .64, yaw: .18, roll: .32 },
+  sword: { lift: .09, reach: .16, pitch: .34, sweep: .25, shoulder: .56, yaw: .25, roll: .18 },
 };
 
 function sampleAxePose(progress, pose) {
@@ -64,8 +65,8 @@ export function createHeldTools(camera, rig) {
   supportGrip.scale.x = -1;
   view.add(viewTool, primaryGrip, supportGrip);
   camera.add(view);
-  const axeForearm = new THREE.Mesh(sleeveGeometry, sleeveMaterial);
-  camera.add(axeForearm);
+  const forearm = new THREE.Mesh(new THREE.CylinderGeometry(.068, .105, 1, 10), sleeveMaterial);
+  camera.add(forearm);
   const armBase = new THREE.Vector3(), armDirection = new THREE.Vector3();
   const axis = new THREE.Vector3(0, 1, 0);
   const axeShaft = new THREE.Vector3(), axeBlade = new THREE.Vector3(), axeSide = new THREE.Vector3();
@@ -97,7 +98,7 @@ export function createHeldTools(camera, rig) {
       box(steel, 0, .075, .02, .11, .1, .24);
     } else {
       const handleLength = item === 'sword' ? .22 : .67;
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(.027, .035, handleLength, 9), item === 'axe' || TOOL_SWINGS[item] ? axeWood : wood);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(.027, .035, handleLength, 9), item === 'axe' || (TOOL_SWINGS[item] && item !== 'sword') ? axeWood : wood);
       handle.position.y = item === 'sword' ? .025 : .19;
       model.add(handle);
       if (item === 'axe') {
@@ -143,19 +144,19 @@ export function createHeldTools(camera, rig) {
     view.position.set(gun && aimed ? .17 : .37, gun ? -.29 : -.48 + swing * .3, -.96 + recoil * .16);
     view.rotation.set(gun ? recoil * .18 : -.42 - swing * 1.7, 0, gun ? 0 : -.28 + swing * .45);
     viewTool.rotation.y = 0;
-    axeForearm.visible = firstPerson && (item === 'axe' || !!toolSwing);
+    forearm.visible = firstPerson && (item === 'axe' || !!toolSwing);
     if (toolSwing) {
       const framing = Math.min(1, camera.aspect);
       const pull = THREE.MathUtils.smoothstep(swingProgress, 0, .26) *
         (1 - THREE.MathUtils.smoothstep(swingProgress, .26, .57));
       const stroke = THREE.MathUtils.smoothstep(swingProgress, .26, .57) *
         (1 - THREE.MathUtils.smoothstep(swingProgress, .60, 1));
-      view.position.set((.31 + toolSwing.sweep * pull - toolSwing.sweep * stroke) * framing,
-        -.33 + toolSwing.lift * pull - .08 * stroke, -1.12 + .09 * pull - toolSwing.reach * stroke);
-      view.rotation.set(-.30 + .28 * pull - toolSwing.pitch * stroke, -.12, .31 + toolSwing.sweep * stroke);
-      held.rotation.set(.39 + toolSwing.pitch * stroke, -.20, .23);
+      view.position.set((.29 + toolSwing.sweep * .45 * pull - toolSwing.sweep * stroke) * framing,
+        -.39 + toolSwing.lift * pull - .055 * stroke, -1.37 + .04 * pull - toolSwing.reach * stroke);
+      view.rotation.set(-.52 + .21 * pull - toolSwing.pitch * stroke, toolSwing.yaw - .35 * stroke, toolSwing.roll + toolSwing.sweep * stroke);
+      held.rotation.set(.47 + toolSwing.pitch * stroke, -.22 - toolSwing.yaw, toolSwing.roll);
       if (!firstPerson) {
-        rig.armR.rotation.x = -.79 - toolSwing.shoulder * pull - .52 * stroke;
+        rig.armR.rotation.x = -1.01 - toolSwing.shoulder * pull - .36 * stroke;
         rig.armR.rotation.z = .29 + toolSwing.sweep * pull - toolSwing.sweep * stroke;
       }
     }
@@ -163,12 +164,12 @@ export function createHeldTools(camera, rig) {
       sampleAxePose(swingProgress, axePose);
       // Keep the wrist near the bottom of the viewport even on a narrow screen.
       const framing = Math.min(1, camera.aspect);
-      view.position.set(axePose.x * framing, axePose.y, axePose.z);
+      view.position.set(axePose.x * framing, axePose.y - .035, axePose.z - .23);
       view.rotation.set(axePose.pitch, axePose.yaw, axePose.roll);
       // The model's cutting edge is +X. Rotate it toward camera-forward (-Z).
       viewTool.rotation.y = Math.PI / 2;
       if (!firstPerson) {
-        rig.armR.rotation.x = axePose.shoulder;
+        rig.armR.rotation.x = axePose.shoulder - .18;
         rig.armR.rotation.z = axePose.elbow;
         // Define the axe in the avatar's frame, then convert to its hand parent.
         axeShaft.set(.34, 1, axePose.wrist).normalize();
@@ -179,13 +180,14 @@ export function createHeldTools(camera, rig) {
         held.quaternion.setFromRotationMatrix(axeBasis).premultiply(inverseArm);
       }
     }
-    if (axeForearm.visible) {
+    if (forearm.visible) {
       const framing = Math.min(1, camera.aspect);
-      armBase.set(.46 * framing, -.51, -.63);
+      // Start below the camera frustum so the sleeve enters from the bottom.
+      armBase.set(.42 * framing, -.76, -.58);
       armDirection.subVectors(view.position, armBase);
-      axeForearm.position.copy(armBase).lerp(view.position, .5);
-      axeForearm.scale.y = armDirection.length() / .44;
-      axeForearm.quaternion.setFromUnitVectors(axis, armDirection.normalize());
+      forearm.position.copy(armBase).lerp(view.position, .5);
+      forearm.scale.y = armDirection.length() + .025;
+      forearm.quaternion.setFromUnitVectors(axis, armDirection.normalize());
 
     }
 
