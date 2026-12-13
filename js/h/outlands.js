@@ -5,8 +5,20 @@ export const OUTLAND_RADIUS = 430;
 export const FOREST = { x: 190, z: -321 };
 export const MINE = { x: 335, z: 74 };
 const MINE_LENGTH = 72, MINE_HALF_WIDTH = 8;
-const END_OF_SLOPE = 57;
-const mineFloor = distance => -.30 * Math.min(END_OF_SLOPE, Math.max(0, distance));
+const CELL = 4;
+const mineCells = new Map();
+for (const [x0, x1, z0, z1] of [
+  [0, 52, -8, 8], [48, 60, -8, 12], [52, 72, 4, 12],
+  [60, 72, -28, 12], [48, 72, -36, -24],
+  [36, 48, -8, 24], [24, 48, 20, 28],
+]) {
+  for (let x = x0; x < x1; x += CELL) for (let z = z0; z < z1; z += CELL) {
+    mineCells.set(`${x}:${z}`, [x, z]);
+  }
+}
+const mineWalkable = (x, z) => mineCells.has(`${Math.floor(x / CELL) * CELL}:${Math.floor(z / CELL) * CELL}`);
+const mineFloor = (x, z) => -.42 * Math.max(0, x) - .22 * Math.max(0, Math.abs(z) - 8);
+
 
 export const OUTLAND_ITEMS = {
   axe: { name: '斧头', icon: '🪓', price: 22, use: '砍伐森林里的树木' },
@@ -135,35 +147,42 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
       mesh(model, sphere, eye, x * 1.48, .71, .51, .037, .042, .037);
     }
   }
-  function slab(mat, ax, ay, bx, by, width, z = 0) {
-    const length = Math.hypot(bx - ax, by - ay) + .08;
-    const piece = mesh(cave, block, mat, (ax + bx) / 2, (ay + by) / 2, z, length, .14, width);
-    piece.rotation.z = Math.atan2(by - ay, bx - ax);
+  function tunnelFace(material, corners) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    geometry.computeVertexNormals();
+    cave.add(new THREE.Mesh(geometry, material));
   }
-  for (let x = 0; x < MINE_LENGTH; x += 3) {
-    const next = x + 3, y = mineFloor(x), yNext = mineFloor(next);
-    slab(floor, x, y, next, yNext, MINE_HALF_WIDTH * 2);
-    slab(dark, x, y + 5.6, next, yNext + 5.6, MINE_HALF_WIDTH * 2 + 1);
-    for (const side of [-1, 1]) {
-      mesh(cave, block, dark, x + 1.5, (y + yNext) / 2 + 2.7, side * (MINE_HALF_WIDTH + .45), 3.05, 6.6, 1.1);
-    }
+  for (const [x, z] of mineCells.values()) {
+    const corners = [[x, z], [x, z + CELL], [x + CELL, z + CELL], [x + CELL, z]];
+    const at = ([px, pz], height) => [px, mineFloor(px, pz) + height, pz];
+    tunnelFace(floor, corners.map(point => at(point, 0)));
+    tunnelFace(dark, corners.map(point => at(point, 5.6)).reverse());
+    const neighbors = [[-CELL, 0], [0, CELL], [CELL, 0], [0, -CELL]];
+    neighbors.forEach(([dx, dz], index) => {
+      if ((x === 0 && dx < 0) || mineWalkable(x + dx, z + dz)) return;
+      const start = corners[index], end = corners[(index + 1) % 4];
+      tunnelFace(dark, [at(start, 0), at(end, 0), at(end, 5.6), at(start, 5.6)]);
+    });
   }
-  mesh(cave, block, dark, MINE_LENGTH, mineFloor(MINE_LENGTH) + 2.7, 0, 1.4, 6.5, 17);
   // The surface continues over the deep half of the tunnel.
   mesh(cave, block, green, (20 + MINE_LENGTH) / 2, -.05, 0, MINE_LENGTH - 20, .10, MINE_HALF_WIDTH * 2 + .1);
   mesh(cave, rough, rock, 3, 4.5, -9.6, 9, 6.8, 3.4);
   mesh(cave, rough, rock, 5, 4, 10, 11, 6.5, 3.8);
   mesh(cave, rough, rock, 7, 7, 0, 10, 2.7, 10);
   for (let i = 0; i < 17; i++) {
-    const x = 5 + i * 3.8, z = (i % 2 ? -1 : 1) * (4.7 + rnd() * 1.5);
+    const positions = [[54, 8], [66, 8], [68, -4], [64, -14], [68, -23], [62, -32], [54, -30],
+      [44, 14], [39, 23], [30, 25]];
+    const [x, z] = i < 7 ? [5 + i * 4.7, (i % 2 ? -1 : 1) * (4.7 + rnd() * 1.5)] : positions[i - 7];
     const kind = i > 5 && i % 2 === 0 ? 'ore' : i > 3 && i % 3 === 0 ? 'coal' : 'stone';
     const mat = { ore, coal, stone }[kind];
-    const { model } = addNode(kind, cave, x, z, mineFloor(x));
+    const { model } = addNode(kind, cave, x, z, mineFloor(x, z));
     mesh(model, rough, rock, 0, .58, 0, 1.04, .84, .89).rotation.y = rnd() * 4;
     mesh(model, rough, mat, -.35, .94, .21, .52, .38, .56);
     mesh(model, rough, mat, .42, .55, -.36, .42, .27, .37);
   }
-  const entryLamp = new THREE.PointLight(0xffbe7c, 35, 14);
+  const entryLamp = new THREE.PointLight(0xffdfb1, 85, 23);
   entryLamp.position.set(1, 3.7, 0); cave.add(entryLamp);
   const lamp = new THREE.SpotLight(0xffeed1, 400, 26, .51, .72, 1.5);
   lamp.visible = false; scene.add(lamp, lamp.target);
@@ -174,19 +193,23 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
   mesh(bench, block, rock, .52, 1.23, 0, .48, .16, .36);
 
   function inside(p) {
-    const x = p.x - MINE.x;
-    return x > 0 && x < MINE_LENGTH && Math.abs(p.z - MINE.z) < MINE_HALF_WIDTH
-      && (x < 20 || p.y < mineFloor(x) + 5.15);
+    const x = p.x - MINE.x, z = p.z - MINE.z;
+    return mineWalkable(x, z) && (x < 20 || p.y < mineFloor(x, z) + 5.15);
   }
-  const groundAt = p => inside(p) ? mineFloor(p.x - MINE.x) : null;
+  const groundAt = p => inside(p) ? mineFloor(p.x - MINE.x, p.z - MINE.z) : null;
+  const mineDaylight = p => 1 - THREE.MathUtils.smoothstep(p.x - MINE.x, 0, 24);
   function benchNear(p) {
     return Math.hypot(p.x - workbench.x, p.z - workbench.z) < 2.1 && Math.abs(p.y) < 2;
   }
   function collide(p, lastX, lastZ) {
     const z = p.z - MINE.z, x = p.x - MINE.x;
     if (inside({ x: lastX, z: lastZ, y: p.y })) {
-      p.z = MINE.z + THREE.MathUtils.clamp(z, -MINE_HALF_WIDTH + .63, MINE_HALF_WIDTH - .63);
-      p.x = Math.min(p.x, MINE.x + MINE_LENGTH - .8);
+      const fits = (cx, cz) => cx < 0 || (
+        mineWalkable(cx + .5, cz + .5) && mineWalkable(cx + .5, cz - .5) &&
+        mineWalkable(Math.max(0, cx - .5), cz + .5) && mineWalkable(Math.max(0, cx - .5), cz - .5)
+      );
+      if (!fits(x, lastZ - MINE.z)) p.x = lastX;
+      if (!fits(p.x - MINE.x, z)) p.z = lastZ;
     } else if (x > 0 && x < 20 && Math.abs(z) < MINE_HALF_WIDTH + .6 && Math.abs(lastZ - MINE.z) >= MINE_HALF_WIDTH) {
       p.z = MINE.z + Math.sign(lastZ - MINE.z) * (MINE_HALF_WIDTH + .6);
     }
@@ -427,7 +450,7 @@ export function createOutlands({ scene, plot, workbench, bag, persist, rnd, gras
       lamp.target.position.set(p.x + Math.sin(lightYaw) * 12, p.y - .8, p.z + Math.cos(lightYaw) * 12);
     }
   }
-  return { inside, groundAt, benchNear, collide, prompt, act, shoot, update, workbench, nodes,
+  return { inside, groundAt, mineDaylight, benchNear, collide, prompt, act, shoot, update, workbench, nodes,
     toggleLight() {
       if (bag.count('flashlight')) lightOn = !lightOn;
       return lightOn;

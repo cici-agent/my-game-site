@@ -2903,7 +2903,11 @@ renderer.setAnimationLoop(() => {
   $('swingTool').hidden = overview || sleeping || shopOpen || chestOpen ||
     !SWING_TOOLS.has(selItem()) || !!document.querySelector('dialog[open]');
   $('flashlightBtn').hidden = !garden.bag.count('flashlight');
-  if (inMine) { sun.intensity *= .035; hemi.intensity *= .16; }
+  if (inMine) {
+    const daylight = outlands.mineDaylight(player.pos);
+    sun.intensity *= .01 + daylight * .63;
+    hemi.intensity *= .035 + daylight * .84;
+  }
   updateGiftPanel();
   // 站在哪块田旁边：显示能做什么
   nearBed = overview ? null : garden.nearest(player.pos.x, player.pos.z, player.pos.y);
