@@ -13,6 +13,12 @@ const AXE_POSES = [
   { at: .71, x: .18, y: -.34, z: -1.23, pitch: -.66, yaw: .14, roll: .73, shoulder: -.93, elbow: .29, wrist: .64 },
   { at: 1, x: .33, y: -.30, z: -1.14, pitch: -.32, yaw: -.06, roll: .40, shoulder: -.91, elbow: .44, wrist: .36 },
 ];
+const TOOL_SWINGS = {
+  pickaxe: { lift: .30, reach: .23, pitch: .86, sweep: .06, shoulder: 1.22 },
+  shovel: { lift: .10, reach: .34, pitch: .46, sweep: .13, shoulder: .64 },
+  hoe: { lift: .16, reach: .24, pitch: .61, sweep: .25, shoulder: .85 },
+};
+
 function sampleAxePose(progress, pose) {
   const index = AXE_POSES.findIndex(frame => frame.at >= progress);
   const end = AXE_POSES[Math.max(1, index)], start = AXE_POSES[Math.max(0, index - 1)];
@@ -91,7 +97,7 @@ export function createHeldTools(camera, rig) {
       box(steel, 0, .075, .02, .11, .1, .24);
     } else {
       const handleLength = item === 'sword' ? .22 : .67;
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(.027, .035, handleLength, 9), item === 'axe' ? axeWood : wood);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(.027, .035, handleLength, 9), item === 'axe' || TOOL_SWINGS[item] ? axeWood : wood);
       handle.position.y = item === 'sword' ? .025 : .19;
       model.add(handle);
       if (item === 'axe') {
@@ -99,12 +105,12 @@ export function createHeldTools(camera, rig) {
         head(axeEdge, [[.22,.37],[.28,.43],[.29,.57],[.24,.63],[.22,.56],[.24,.49]], .059);
       }
       if (item === 'pickaxe') {
-        head(steel, [[-.34,.43],[-.24,.53],[-.10,.57],[.09,.57],[.24,.51],[.34,.40],[.20,.46],[.07,.50],[-.08,.50],[-.22,.47]], .06);
+        head(axeSteel, [[-.34,.43],[-.24,.53],[-.10,.57],[.09,.57],[.24,.51],[.34,.40],[.20,.46],[.07,.50],[-.08,.50],[-.22,.47]], .06);
       }
       if (item === 'shovel') {
-        head(blade, [[-.105,.42],[-.097,.54],[-.058,.61],[0,.64],[.058,.61],[.097,.54],[.105,.42]], .032);
+        head(axeEdge, [[-.105,.42],[-.097,.54],[-.058,.61],[0,.64],[.058,.61],[.097,.54],[.105,.42]], .032);
       }
-      if (item === 'hoe') box(steel, 0, .51, -.095, .21, .045, .24).rotation.x = .2;
+      if (item === 'hoe') box(axeSteel, 0, .51, -.095, .21, .045, .24).rotation.x = .2;
       if (item === 'sword') {
         box(steel, 0, .14, 0, .22, .04, .075);
         head(blade, [[-.05,.16],[.05,.16],[.05,.61],[0,.72],[-.05,.61]], .03);
@@ -113,7 +119,7 @@ export function createHeldTools(camera, rig) {
     models.set(item, model);
   }
   let current;
-  return function update(item, firstPerson, swing, recoil, aimed, axeProgress) {
+  return function update(item, firstPerson, swing, recoil, aimed, swingProgress) {
     if (item !== current) {
       current = item;
       held.clear();
@@ -129,28 +135,38 @@ export function createHeldTools(camera, rig) {
     held.rotation.set(gun ? Math.PI : .42, 0, gun ? 0 : .17);
     primaryGrip.position.set(0, gun ? -.05 : 0, gun ? .084 : 0);
     primaryGrip.rotation.set(gun ? -.3 : 0, gun ? -.22 : 0, 0);
-    primaryGrip.children[0].visible = item !== 'axe';
+    const toolSwing = TOOL_SWINGS[item];
+    primaryGrip.children[0].visible = item !== 'axe' && !toolSwing;
     supportGrip.visible = gun;
     supportGrip.position.set(0, .005, -.30);
     supportGrip.rotation.set(.18, .32, -.25);
     view.position.set(gun && aimed ? .17 : .37, gun ? -.29 : -.48 + swing * .3, -.96 + recoil * .16);
     view.rotation.set(gun ? recoil * .18 : -.42 - swing * 1.7, 0, gun ? 0 : -.28 + swing * .45);
     viewTool.rotation.y = 0;
-    axeForearm.visible = item === 'axe' && firstPerson;
+    axeForearm.visible = firstPerson && (item === 'axe' || !!toolSwing);
+    if (toolSwing) {
+      const framing = Math.min(1, camera.aspect);
+      const pull = THREE.MathUtils.smoothstep(swingProgress, 0, .26) *
+        (1 - THREE.MathUtils.smoothstep(swingProgress, .26, .57));
+      const stroke = THREE.MathUtils.smoothstep(swingProgress, .26, .57) *
+        (1 - THREE.MathUtils.smoothstep(swingProgress, .60, 1));
+      view.position.set((.31 + toolSwing.sweep * pull - toolSwing.sweep * stroke) * framing,
+        -.33 + toolSwing.lift * pull - .08 * stroke, -1.12 + .09 * pull - toolSwing.reach * stroke);
+      view.rotation.set(-.30 + .28 * pull - toolSwing.pitch * stroke, -.12, .31 + toolSwing.sweep * stroke);
+      held.rotation.set(.39 + toolSwing.pitch * stroke, -.20, .23);
+      if (!firstPerson) {
+        rig.armR.rotation.x = -.79 - toolSwing.shoulder * pull - .52 * stroke;
+        rig.armR.rotation.z = .29 + toolSwing.sweep * pull - toolSwing.sweep * stroke;
+      }
+    }
     if (item === 'axe') {
-      sampleAxePose(axeProgress, axePose);
+      sampleAxePose(swingProgress, axePose);
       // Keep the wrist near the bottom of the viewport even on a narrow screen.
       const framing = Math.min(1, camera.aspect);
       view.position.set(axePose.x * framing, axePose.y, axePose.z);
       view.rotation.set(axePose.pitch, axePose.yaw, axePose.roll);
       // The model's cutting edge is +X. Rotate it toward camera-forward (-Z).
       viewTool.rotation.y = Math.PI / 2;
-      armBase.set(.46 * framing, -.51, -.63);
-      armDirection.subVectors(view.position, armBase);
-      axeForearm.position.copy(armBase).lerp(view.position, .5);
-      axeForearm.scale.y = armDirection.length() / .44;
-      axeForearm.quaternion.setFromUnitVectors(axis, armDirection.normalize());
-
       if (!firstPerson) {
         rig.armR.rotation.x = axePose.shoulder;
         rig.armR.rotation.z = axePose.elbow;
@@ -162,6 +178,15 @@ export function createHeldTools(camera, rig) {
         inverseArm.copy(rig.armR.quaternion).invert();
         held.quaternion.setFromRotationMatrix(axeBasis).premultiply(inverseArm);
       }
+    }
+    if (axeForearm.visible) {
+      const framing = Math.min(1, camera.aspect);
+      armBase.set(.46 * framing, -.51, -.63);
+      armDirection.subVectors(view.position, armBase);
+      axeForearm.position.copy(armBase).lerp(view.position, .5);
+      axeForearm.scale.y = armDirection.length() / .44;
+      axeForearm.quaternion.setFromUnitVectors(axis, armDirection.normalize());
+
     }
 
   };
