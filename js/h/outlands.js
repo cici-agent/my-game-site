@@ -33,6 +33,9 @@ export const OUTLAND_ITEMS = {
   stone: { name: '石头', icon: '🪨', sell: 3 },
   iron_ore: { name: '铁矿石', icon: '🪨', sell: 9 },
   clay: { name: '黏土', icon: '🟤', sell: 4 },
+  stool: { name: '木凳', icon: '🪑' },
+  side_table: { name: '小木桌', icon: '🪵' },
+  clay_vase: { name: '陶花瓶', icon: '🏺' },
   rabbit_meat: { name: '野兔肉', icon: '🥩', sell: 12 },
 };
 export const TOOL_RECIPES = {
@@ -41,9 +44,11 @@ export const TOOL_RECIPES = {
   shovel: { wood: 2, stone: 1 },
 };
 
-export function craftTool(bag, tool) {
-  if (!Object.hasOwn(TOOL_RECIPES, tool)) return 'invalid';
-  const materials = Object.entries(TOOL_RECIPES[tool]);
+export const FURNITURE_RECIPES = { stool: { wood: 4 }, side_table: { wood: 6 }, clay_vase: { clay: 3 } };
+export function craftTool(bag, tool, level = 1) {
+  const recipes = level >= 2 ? { ...TOOL_RECIPES, ...FURNITURE_RECIPES } : TOOL_RECIPES;
+  if (!Object.hasOwn(recipes, tool)) return 'invalid';
+  const materials = Object.entries(recipes[tool]);
   if (materials.some(([key, count]) => bag.count(key) < count)) return 'materials';
   const before = bag.slots.map(slot => slot && { ...slot });
   for (const [key, count] of materials) bag.take(key, count);

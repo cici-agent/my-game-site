@@ -1,5 +1,5 @@
 import { AXE_SWING_MS, SWING_TOOLS, HUNTING_GUN, createHeldTools } from './held-tools.js';
-import { OUTLAND_RADIUS, FOREST, MINE, TOOL_RECIPES, craftTool, createOutlands, openMineGround, outlandReserve } from './outlands.js';
+import { OUTLAND_RADIUS, FOREST, MINE, TOOL_RECIPES, FURNITURE_RECIPES, craftTool, createOutlands, openMineGround, outlandReserve } from './outlands.js';
 import { createPlayerGifts } from './player-gifts.js';
 import { MISSIONS, restoreMissions, missionFarmReward } from './missions.js';
 import { homesteadStorage } from './storage.js';
@@ -762,6 +762,8 @@ for (const [label, x, z, face] of [
 }
 addPropCollider(benchX, benchZ, .64);
 const workbenchDialog = $('workbenchDialog');
+const benchUpgrade = { wood: 12, stone: 8 };
+let workbenchLevel = Number(homesteadStorage.getItem('xcn_workbench_level')) === 2 ? 2 : 1;
 const player = { pos: new THREE.Vector3(LAY.spawn.x, 0, LAY.spawn.z), vy: 0, ground: true, face: LAY.spawn.yaw };
 const keys = {};
 let overview = false, adminMapPick = false;
@@ -871,6 +873,10 @@ function doAction() {
   if (sleeping) return wakeUp();
   if (canUseHuntingGun()) return fireHuntingGun();
   const selectedTool = selItem();
+  if (!overview && !shopOpen && !chestOpen) {
+    const message = house.furnitureAction(player.pos, player.face, selectedTool, garden.bag);
+    if (message) { garden.saveVisit(); renderBag(); return toast(message); }
+  }
   if (!overview && !shopOpen && !chestOpen && SWING_TOOLS.has(selectedTool)) {
     const now = performance.now();
     if (selectedTool === 'axe' && swingingTool === 'axe' && now - swingStart < AXE_SWING_MS) return;
@@ -933,14 +939,17 @@ $('huntFire').onclick = fireHuntingGun;
 $('swingTool').onclick = doAction;
 function renderWorkbench() {
   const label = item => itemInfo(item).name;
-  $('workbenchRecipes').replaceChildren(...Object.entries(TOOL_RECIPES).map(([tool, ingredients]) => {
+  $('workbenchTitle').textContent = workbenchLevel === 2 ? '二级工作台' : '简易工作台';
+  $('workbenchUpgrade').hidden = workbenchLevel === 2;
+  const recipes = workbenchLevel === 2 ? { ...TOOL_RECIPES, ...FURNITURE_RECIPES } : TOOL_RECIPES;
+  $('workbenchRecipes').replaceChildren(...Object.entries(recipes).map(([tool, ingredients]) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = `${itemInfo(tool).icon} 合成${label(tool)} · ` +
       Object.entries(ingredients).map(([item, count]) => `${label(item)} ${garden.bag.count(item)} / ${count}`).join('、');
     button.onclick = () => {
       if (!workbenchDialog.open || !outlands.benchNear(player.pos)) return;
-      const result = craftTool(garden.bag, tool);
+      const result = craftTool(garden.bag, tool, workbenchLevel);
       $('workbenchStatus').textContent = result === 'crafted' ? `已合成${label(tool)}。`
         : result === 'materials' ? '背包里的材料不够。' : '背包放不下，请先腾出一格。';
       if (result === 'crafted') {
@@ -952,6 +961,21 @@ function renderWorkbench() {
     return button;
   }));
 }
+$('workbenchUpgrade').onclick = () => {
+  if (!workbenchDialog.open || !outlands.benchNear(player.pos) || workbenchLevel !== 1) return;
+  const materials = Object.entries(benchUpgrade);
+  if (materials.some(([key, count]) => garden.bag.count(key) < count)) {
+    $('workbenchStatus').textContent = '升级需要背包里有 12 个木头和 8 个石头。';
+    return;
+  }
+  for (const [key, count] of materials) garden.bag.take(key, count);
+  workbenchLevel = 2;
+  homesteadStorage.setItem('xcn_workbench_level', '2');
+  garden.saveVisit();
+  renderBag();
+  renderWorkbench();
+  $('workbenchStatus').textContent = '已解锁木凳、小木桌和陶花瓶。';
+};
 function outlandsAction() {
   const result = outlands.act(player.pos, selItem());
   if (!result) return false;
@@ -3015,6 +3039,14 @@ renderer.setAnimationLoop(() => {
     pr.innerHTML = `<b>${isTouch ? '点按钮' : 'E'} · 宠物护理和商店</b><span>${SHOPS.pet.desc}</span>`;
     pr.classList.remove('dim'); pr.classList.add('show');
     $('actBtn').textContent = '护理和商店'; $('actBtn').classList.add('show');
+  } else if (!overview && !shopOpen && !chestOpen && !sleeping && house.inside(player.pos) &&
+    (Object.hasOwn(FURNITURE_RECIPES, selItem()) || (!selItem() && house.furnitureInFront(player.pos, player.face) >= 0))) {
+    const placing = !!selItem();
+    pr.textContent = placing ? '朝向空地，按 E 摆放家具' : '按 E 收回家具';
+    pr.classList.remove('dim');
+    pr.classList.add('show');
+    $('actBtn').textContent = placing ? '摆放家具' : '收回家具';
+    $('actBtn').classList.add('show');
   } else if (outlandP) {
     pr.innerHTML = `<b>${outlandP.can ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${outlandP.label}</b><span>${outlandP.sub}</span>`;
     pr.classList.toggle('dim', !outlandP.can); pr.classList.add('show');
