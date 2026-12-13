@@ -430,6 +430,8 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
 .arena-help summary{cursor:pointer;width:max-content}
 .arena-help p{margin:8px 0}
 #lobby-error,#invite-feedback{color:#ffca80;font-size:13px;margin:5px 0}
+#arena-code[aria-invalid="true"]{border-color:#ff9a79;box-shadow:0 0 0 1px #ff9a793b}
+#lobby-error[data-error="true"]{padding:6px 9px;margin-top:8px;border-left:3px solid #ff9a79;color:#ffddcc;background:#431f1cda;font-weight:600;line-height:1.5}
 #invite-feedback:empty{display:none}
 #arena-roomcode{margin:16px 0;padding:12px 0;border-block:1px solid #ffffff38;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 #arena-roomcode strong{font:600 28px var(--f-mono);letter-spacing:.08em;color:#ffbd64}
@@ -589,7 +591,9 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
   <label class="arena-label" for="arena-name">玩家昵称</label>
   <input id="arena-name" maxlength="20" placeholder="输入昵称（选填）" autocomplete="off">
   <button type="submit" id="arena-create" class="arena-primary"><span id="arena-start-label">创建双人房间</span><span aria-hidden="true">→</span></button>
-  <div id="arena-friends" class="arena-enter"><label class="arena-label" for="arena-code">加入朋友的房间</label><div><input id="arena-code" maxlength="12" placeholder="输入房间码" autocapitalize="characters" spellcheck="false"><button type="button" id="arena-join">加入房间</button></div></div>
+  <div id="arena-friends" class="arena-enter"><label class="arena-label" for="arena-code">加入朋友的房间</label><div><input id="arena-code" maxlength="12" placeholder="输入房间号" aria-describedby="lobby-error" autocapitalize="characters" spellcheck="false"><button type="button" id="arena-join">加入房间</button></div></div>
+  <p class="arena-source"><a href="/?land=games">返回游戏星球</a> · 港口原作 <a href="https://claude.ai/artifact/BGY1SztrAYcJQHSsnHHGmp" target="_blank" rel="noopener">Felix Rieseberg</a> · CC2 对战改编</p>
+  <p id="lobby-error" role="status" aria-live="polite" aria-atomic="true" hidden></p>
   <div id="arena-practice" class="arena-enter" hidden>
    <p class="arena-label">单人出战 · 可随时暂停</p>
    <p>对方队员由电脑控制，双方都有机械犬和无人机守塔。比赛结束后可以换边再战。</p>
@@ -601,8 +605,6 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
    <p>按 <kbd>E</kbd> 搜箱，空箱 30 秒后补满。出生点可领炸弹。<kbd>G</kbd> 投闪光弹，短暂遮住对手视野、干扰敌方守卫。<kbd>B</kbd> 投脉冲炸弹，越靠近爆点伤害越高。掩体能挡住两种效果。</p>
    <p>WASD 移动，左键射击，右键瞄准，R 换弹，1 / 2 / 3 或 Q 切换装备。手柄 Y 互动，RB 投闪光，方向键下投炸弹。触屏点对应按钮。</p>
   </details>
-  <p class="arena-source"><a href="/?land=games">返回游戏星球</a> · 港口原作 <a href="https://claude.ai/artifact/BGY1SztrAYcJQHSsnHHGmp" target="_blank" rel="noopener">Felix Rieseberg</a> · CC2 对战改编</p>
-  <p id="lobby-error" role="status" hidden></p>
  </form>
  <section id="arena-dialog" class="operation-panel" hidden aria-live="polite">
   <p class="arena-kicker"><i></i>SALTLINE <b>/</b> <span id="dialog-tag">战况</span></p>
@@ -612,7 +614,7 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
   <div id="arena-score" hidden><span id="score-me"></span><strong id="score-wins"></strong><span id="score-them"></span></div>
   <button type="button" id="arena-rematch" class="arena-primary" hidden>换边再战</button>
   <button type="button" id="arena-resume" class="arena-primary" hidden>继续对战</button>
-  <button type="button" id="arena-leave">返回大厅</button>
+  <button type="button" id="arena-leave" disabled hidden>返回大厅</button>
  </section>
 </section>
 <div id="arena-status" hidden>
@@ -9703,7 +9705,7 @@ function createCloudTransport() {
   async function connect(room,requested,name){
     room.key=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
     room.pub=keyBytes(await crypto.subtle.exportKey('raw',room.key.publicKey));
-    const nextFrame=room.handshake=deadline(18000,'未找到该房间，请确认房间码正确且房主在线',404);
+    const nextFrame=room.handshake=deadline(18000,'连接房主超时，请检查网络后重试。');
     // The host uses its own claim timeout. Consume the guest timeout promise even on early failure.
     nextFrame.promise.catch(()=>{});
     room.claiming=room.host;
@@ -9712,6 +9714,7 @@ function createCloudTransport() {
       if(msg.t==='occupied' && msg.to===room.token && room.claiming)room.collision=true;
       if(room.host && msg.t==='join' && typeof msg.from==='string' && msg.from.length<=64)void reserve(room,msg);
       if(room.host || msg.to!==room.token)return;
+      if(msg.t==='occupied'||msg.t==='offer')room.hostSeen=true;
       if(msg.t==='full')nextFrame.reject(err(409,'房间已满或本局已经结束'));
       if(msg.t!=='offer'||room.opening)return;
       room.opening=true;
@@ -9740,15 +9743,28 @@ function createCloudTransport() {
       room.claiming=false;
       return fresh(room,room.owner.id);
     }
-    const tryJoin=()=>room.wire?send(room.wire,{t:'ready'}):send(room.lobby,{t:'join',pub:room.pub,from:room.token,name});
+    // Probe the existing lobby protocol while joining. A live host can
+    // acknowledge even when its private match channel is still connecting.
+    const tryJoin=()=>{
+      if(room.wire)return send(room.wire,{t:'ready'});
+      if(!room.hostSeen)send(room.lobby,{t:'probe',from:room.token});
+      send(room.lobby,{t:'join',pub:room.pub,from:room.token,name});
+    };
+    const lookup=setTimeout(()=>{
+      if(room.hostSeen||room.closed)return;
+      if(room.lobby.state!=='joined'||globalThis.navigator?.onLine===false){
+        nextFrame.reject(err(503,'网络连接中断，请重新加入。'));
+      }else nextFrame.reject(err(404,'该房间不存在，请核对房间号或确认房主在线。'));
+    },4500);
     tryJoin();room.repeat=setInterval(tryJoin,600);
-    await nextFrame.promise;
-    clearInterval(room.repeat);
+    try {await nextFrame.promise;}
+    finally {clearTimeout(lookup);clearInterval(room.repeat);}
     return fresh(room,room.peerId);
   }
   async function join({room:requested,name}){
+    if(requested&&!/^[A-Z0-9]{8}$/.test(requested))throw err(400,'请输入 8 位房间号。');
+    if(requested&&[...requested].some(ch=>!alphabet.includes(ch)))throw err(404,'该房间不存在，房间号不含 0、1、I 或 O。');
     getClient();
-    if(requested&&!/^[A-Z2-9]{8}$/.test(requested))throw err(400,'请输入 8 位房间码');
     if(pending)await dispose(pending);
     for(let attempt=0;attempt<3;attempt++){
       const room=pending={code:requested||code(),token:crypto.randomUUID(),host:!requested,
@@ -9921,6 +9937,7 @@ function createArenaGame(game) {
     api.state=null;
     api.room='';
     api.error='';
+    api.joinStatus=0;
     requestedRound=0;
     hud.setMarkers([]);lastMarkers='';
     lastLife=null;
@@ -9973,6 +9990,7 @@ function createArenaGame(game) {
       if(attempt!==generation)return null;
       const failed=session;
       resetLocal();
+      api.joinStatus=error.status||0;
       if(failed?.token)void disconnect(failed);
       if(mode==='solo')api.error='人机对战启动失败，请重新开始。';
       else api.error=error.message||'连接公网房间失败，请重试';
@@ -10308,6 +10326,14 @@ async function QC(){let i=Object.fromEntries(new URLSearchParams(location.search
     }
   }
   let selection = 'duo';
+  let joiningByCode=false, dismissed=false;
+  const feedback=$('lobby-error'),leave=$('arena-leave');
+  function clearFeedback(){
+    dismissed=true;
+    code.removeAttribute('aria-invalid');
+    feedback.hidden=true;
+    feedback.textContent='';
+  }
   const soloButton = $('arena-mode-solo'), duoButton = $('arena-mode-duo');
   function selectMode(mode) {
     if (api.phase==='joining') return;
@@ -10318,8 +10344,7 @@ async function QC(){let i=Object.fromEntries(new URLSearchParams(location.search
     $('arena-friends').hidden=solo;
     $('arena-practice').hidden=!solo;
     code.disabled=solo;
-    code.setCustomValidity('');
-    $('lobby-error').hidden=true;
+    clearFeedback();
     label('arena-start-label',solo?'开始人机对战':'创建双人房间');
   }
   soloButton.onclick=()=>selectMode('solo');
@@ -10328,15 +10353,27 @@ async function QC(){let i=Object.fromEntries(new URLSearchParams(location.search
     if (api.phase==='joining') return;
     const nickname=name.value.trim();
     const room = useCode ? code.value.trim().toUpperCase() : '';
-    if (useCode && !room) {code.focus(); code.setCustomValidity('请输入朋友的房间码'); code.reportValidity(); return;}
+    clearFeedback();
+    if (useCode && !room) {
+      code.setAttribute('aria-invalid','true');
+      feedback.hidden=false;feedback.dataset.error='true';
+      feedback.textContent='请输入朋友的房间号。';code.focus();return;
+    }
+    joiningByCode=useCode;
+    dismissed=false;
+    if(useCode)code.value=room;
     try {localStorage.setItem('cc2.arena.nickname',nickname);} catch {}
     hint.textContent='';
     void api.join(selection==='solo'?{mode:'solo',name:nickname}:{mode:'duo',room,name:nickname});
   }
   lobby.onsubmit = event => {event.preventDefault();onJoin(document.activeElement===code);};
-  code.oninput=()=>code.setCustomValidity('');
+  code.oninput=clearFeedback;
   $('arena-join').onclick=()=>onJoin(true);
-  $('arena-leave').onclick=()=>{hint.textContent=''; void api.leave();};
+  const canLeave=phase=>['waiting','paused','complete'].includes(phase);
+  leave.onclick=()=>{
+    if(!canLeave(api.phase))return;
+    hint.textContent='';void api.leave();
+  };
   $('arena-resume').onclick=()=>api.resume();
   $('arena-rematch').onclick=()=>api.rematch();
   const localOnly=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
@@ -10359,9 +10396,18 @@ async function QC(){let i=Object.fromEntries(new URLSearchParams(location.search
     const solo=(isLobby?selection:api.mode)==='solo';
     panel.hidden=phase==='playing';
     lobby.hidden=!isLobby;dialog.hidden=isLobby;
+    leave.disabled=leave.hidden=!canLeave(phase);
     soloButton.disabled=duoButton.disabled=$('arena-create').disabled=$('arena-join').disabled=phase==='joining';
-    $('lobby-error').hidden=!error && phase!=='joining';
-    label('lobby-error',error || (phase==='joining'?(solo?'正在准备人机对战…':'正在进入房间…'):''));
+    code.readOnly=phase==='joining';
+    if(isLobby){
+      const joining=phase==='joining';
+      const invalid=joiningByCode&&[400,404].includes(api.joinStatus);
+      if(!dismissed&&error&&invalid)code.setAttribute('aria-invalid','true');
+      feedback.hidden=!joining&&(!error||dismissed);
+      feedback.dataset.error=String(!!error);
+      label('lobby-error',joining?(solo?'正在准备人机对战…':joiningByCode?'正在查找房间…':'正在创建房间…'):dismissed?'':error);
+      if(!feedback.hidden && !joining)feedback.scrollIntoView({block:'nearest'});
+    }
     $('arena-status').hidden=phase!=='playing';
     if (!me || !state) return;
     const enemyTeam=me.team==='red'?'blue':'red';
@@ -10405,7 +10451,7 @@ async function QC(){let i=Object.fromEntries(new URLSearchParams(location.search
     }else if(phase==='dead'){
       label('dialog-title',api.remainingRespawn+' 秒后复活');
       const attack=state.bases.find(b=>b.team===me.team&&b.attacker);
-      label('dialog-info',attack?(solo?'电脑':'对手')+'正在拆除己方'+attack.label+' · '+Math.round(attack.progress*100)+'%':'即将在己方主核心附近复活。');
+      label('dialog-info',attack?(solo?'电脑':'对手')+'正在拆除己方'+attack.label+' · '+Math.round(attack.progress*100)+'%':'倒计时结束后将在己方主核心附近自动复活。');
     }else if(phase==='paused'){
       label('dialog-title',solo?'对局已暂停':'对局菜单');
       label('dialog-info',solo?'电脑和守卫也已暂停。继续对战时，从刚才的位置接着玩。':'房间 '+room+' · 对局仍在进行。按 E 搜箱或长按拆塔，G 投闪光，B 投炸弹。');
