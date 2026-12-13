@@ -375,13 +375,16 @@ const grass = (() => {
   const blade = a => new THREE.ConeGeometry(.09, .7, 3).translate(0, .35, 0).rotateZ(a.z).rotateX(a.x);
   const tuftGeo = mergeGeometries([blade({ z: .25, x: 0 }), blade({ z: -.3, x: .1 }), blade({ z: .05, x: -.3 }), blade({ z: -.1, x: .35 })]);
   const N = isTouch ? 9000 : 24000;
-  const tufts = new THREE.InstancedMesh(tuftGeo, mat(0xffffff, { roughness: 1 }), N);
+  const dailyCount = 12, daysOfGrass = 7, dayMs = DAY_SECONDS * 1000;
+  const tufts = new THREE.InstancedMesh(tuftGeo, mat(0xffffff, { roughness: 1 }), N + dailyCount * daysOfGrass);
+  const dailyTufts = [];
+  let grassDay = -1;
   const col = new THREE.Color(); let n = 0;
   for (let k = 0; k < N * 2 && n < N; k++) {
     const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (OUTLAND_RADIUS + 6), x = Math.sin(a) * r, z = Math.cos(a) * r;
-    if (onPath(x, z, .2) || byStream(x, z, .1) || (x > MINE.x - 16 && x < MINE.x + 80 && Math.abs(z - MINE.z) < 12)) continue;
-    if (onPlot(x, z, -.3) && rnd() < .8) continue;   // 空地上草少一点
-    if (inGarden(homePlot, gardenSide, x, z, .3) || inHouse(homePlot, x, z, .6) || inCoop(homePlot, gardenSide, x, z, .3) || inShopArea(x, z, .5) || inPasture(homePlot, PASTURES, x, z, .3) || inPond(homePlot, gardenSide, x, z, .5)) continue;   // 菜园里、小木棚里没有野草
+    if (outsideGrassArea(x, z)) continue;
+    if (onPlot(x, z, -.3) && rnd() < .8) continue;
+    if (insideGrassObstacle(x, z)) continue;
     const sc = range(.6, 1.4);
     const matrix = m4.compose(v.set(x, 0, z), q.setFromAxisAngle(up, rnd() * 6.28), s.set(sc, sc * range(.7, 1.4), sc)).clone();
     const id = Math.round(x * 100) + ':' + Math.round(z * 100);
@@ -395,6 +398,56 @@ const grass = (() => {
   }
   for (const id of Object.keys(cutUntil)) if (cutUntil[id] <= Date.now()) delete cutUntil[id];
   tufts.count = n; scene.add(tufts);
+  function outsideGrassArea(x, z) {
+    return onPath(x, z, .2) || byStream(x, z, .1) ||
+      (x > MINE.x - 16 && x < MINE.x + 80 && Math.abs(z - MINE.z) < 12);
+  }
+  function insideGrassObstacle(x, z) {
+    return inGarden(homePlot, gardenSide, x, z, .3) || inHouse(homePlot, x, z, .6) ||
+      inCoop(homePlot, gardenSide, x, z, .3) || inShopArea(x, z, .5) ||
+      inPasture(homePlot, PASTURES, x, z, .3) || inPond(homePlot, gardenSide, x, z, .5);
+  }
+  function refreshDailyGrass(now) {
+    const today = Math.floor(now / dayMs);
+    if (today === grassDay) return;
+    grassDay = today;
+    for (const tuft of dailyTufts) {
+      const bucket = cells.get(tuft.cell);
+      bucket.splice(bucket.indexOf(tuft), 1);
+      if (!bucket.length) cells.delete(tuft.cell);
+      regrowth.delete(tuft);
+    }
+    dailyTufts.length = 0;
+    for (let day = today - daysOfGrass + 1; day <= today; day++) {
+      let seed = (day + 137) >>> 0;
+      const random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      let count = 0;
+      for (let attempt = 0; count < dailyCount && attempt < 160; attempt++) {
+        const angle = random() * Math.PI * 2;
+        const radius = 40 + Math.sqrt(random()) * (OUTLAND_RADIUS - 53);
+        const x = Math.sin(angle) * radius, z = Math.cos(angle) * radius;
+        if (outsideGrassArea(x, z) || insideGrassObstacle(x, z)) continue;
+        const id = `daily:${day}:${attempt}`, index = n + dailyTufts.length;
+        const key = cellKey(cell(x), cell(z));
+        const matrix = new THREE.Matrix4().makeTranslation(x, 0, z).scale(v.set(1.2, 1.3, 1.2));
+        const tuft = { x, z, id, index, matrix, cell: key };
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(tuft);
+        dailyTufts.push(tuft);
+        if (cutUntil[id] > now) regrowth.set(tuft, cutUntil[id]);
+        tufts.setMatrixAt(index, regrowth.has(tuft) ? cutMatrix : matrix);
+        tufts.setColorAt(index, col.setHSL(.27, .54, .39));
+        count++;
+      }
+    }
+    tufts.count = n + dailyTufts.length;
+    tufts.instanceMatrix.needsUpdate = true;
+    tufts.instanceColor.needsUpdate = true;
+  }
+  refreshDailyGrass(Date.now());
   return {
     nearest(p) {
       let best = null, distance = 2.25;
@@ -417,8 +470,8 @@ const grass = (() => {
       try { homesteadStorage.setItem('xcn_cut_grass', JSON.stringify(cutUntil)); } catch {}
     },
     update() {
-      if (!regrowth.size) return;
       const now = Date.now();
+      refreshDailyGrass(now);
       for (const [tuft, until] of regrowth) {
         if (until > now) continue;
         regrowth.delete(tuft);
