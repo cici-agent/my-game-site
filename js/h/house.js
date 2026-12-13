@@ -97,6 +97,11 @@ const HOUSE_FURNITURE_SCALE = {
 };
 const CRAFTED_SEAT_HEIGHT = .66;
 
+const REMOVABLE_HOUSE_ITEMS = {
+  rug: 'house_rug', plant: 'house_plant', bookshelf: 'house_bookshelf', bathtub: 'house_bathtub',
+  cabSmall: 'house_cabinet', cabWood: 'house_cabinet', wardrobe: 'house_cabinet',
+  bigCab: 'house_cabinet', safe: 'house_safe',
+};
 export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = true, speed = () => 1, darkness = () => 0, wallet = null, notify = () => {}, display = false }) {
   if (display) save = false;   // 别人家 / 没人住的空地：只是摆个小木屋的样子
   const spot = houseSpot();
@@ -111,6 +116,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   if (!st) st = { level: 1, cabinet: [{ key: 'candle', n: 3 }], candles: {}, lights: {}, doors: {}, safe: [], t: Date.now() };
   st.candles = Array.isArray(st.candles) ? { c0: st.candles[0], c1: st.candles[1] } : (st.candles || {});
   st.lights ||= {}; st.doors ||= {}; st.safe ||= [];
+  st.removedFurniture ||= {};
   st.powerCredit = Number.isFinite(st.powerCredit) ? Math.max(0, st.powerCredit) : 0;
   st.doorAt ||= 0;
   let lastPower = st.powerAt || st.t || Date.now();
@@ -343,6 +349,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     // ---------- 家具 ----------
     const F = FURN[st.level];
     F.forEach(f => {
+      if (st.removedFurniture[builtinItemId(f)]) return;
       const g = new THREE.Group(); g.position.set(f.x, fy + (f.up ? floorH : 0), f.z); g.rotation.y = f.ry || 0; (f.up ? upper : root).add(g);
       const r = makeFurniture(f.type, g, f);
       const [scaleX, scaleY, scaleZ] = HOUSE_FURNITURE_SCALE[f.type] || [1, 1, 1];
@@ -700,6 +707,35 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     return { ...seats[seat.type], x, z, y: fyNow() + floor * floorH,
       yaw: seat.ry === undefined && seat.type === 'stool' ? facing : plot.rot + (seat.ry || 0) };
   }
+  function builtinItemId(item) {
+    return `${st.level}:${item.type}:${item.x}:${item.z}:${Number(!!item.up)}`;
+  }
+  function builtinFurnitureInFront(pos, facing) {
+    if (display || !inside(pos)) return null;
+    const floor = floorOf(pos.y);
+    const [x, z] = toLocal(pos.x + Math.sin(facing) * 1.20, pos.z + Math.cos(facing) * 1.20);
+    let nearest = null, distance = .9;
+    for (const item of FURN[st.level]) {
+      if (!Object.hasOwn(REMOVABLE_HOUSE_ITEMS, item.type) || Number(!!item.up) !== floor ||
+          st.removedFurniture[builtinItemId(item)]) continue;
+      const nextDistance = Math.hypot(item.x - x, item.z - z);
+      if (nextDistance < distance) { nearest = item; distance = nextDistance; }
+    }
+    return nearest;
+  }
+  function packBuiltinFurniture(pos, facing, bag) {
+    const item = builtinFurnitureInFront(pos, facing);
+    if (!item) return '';
+    const key = REMOVABLE_HOUSE_ITEMS[item.type];
+    const storage = key === 'house_cabinet' ? cabinet : key === 'house_safe' ? safe : null;
+    if (storage?.slots.some(Boolean)) return '先取出家具里存放的物品。';
+    if (!bag.add(key, 1)) return '背包满了。';
+    st.removedFurniture[builtinItemId(item)] = true;
+    build();
+    drawFurniture();
+    persist();
+    return `${OUTLAND_ITEMS[key].name}已放进背包，可以带去小卖部出售。`;
+  }
   function furnitureAction(pos, facing, key, bag) {
     if (display || !inside(pos)) return '';
     const floor = floorOf(pos.y);
@@ -716,7 +752,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     }
     if (!key || key === 'glove') {
       const index = furnitureInFront(pos, facing);
-      if (index < 0) return '';
+      if (index < 0) return key === 'glove' ? packBuiltinFurniture(pos, facing, bag) : '';
       const entry = furniture[index];
       const items = [[entry.key, 1]];
       if (entry.flowers) items.push(['cut_flowers', 1]);
@@ -902,7 +938,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   };
   build();
   drawFurniture();
-  return { snapshot, syncPublic, furnitureAction, furnitureInFront, seatInFront, vaseInFront,
+  return { snapshot, syncPublic, furnitureAction, furnitureInFront, seatInFront, vaseInFront, builtinFurnitureInFront,
     upgrade() {
       if (display || !HOUSE_NAMES[st.level + 1]) return false;
       setLevel(st.level + 1);

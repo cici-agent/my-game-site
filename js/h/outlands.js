@@ -43,6 +43,12 @@ export const OUTLAND_ITEMS = {
   wood_lantern: { name: '装饰木灯笼', icon: '🏮', sell: 11 },
   cut_flowers: { name: '鲜花', icon: '💐', price: 5, bulk: true, use: '选中鲜花，对着陶花瓶按 E 插花' },
   clay_vase: { name: '陶花瓶', icon: '🏺', sell: 16 },
+  house_rug: { name: '旧地毯', icon: '🧶', sell: 15 },
+  house_plant: { name: '室内盆栽', icon: '🪴', sell: 12 },
+  house_cabinet: { name: '旧储物柜', icon: '🗄️', sell: 25 },
+  house_safe: { name: '旧保险箱', icon: '🔒', sell: 30 },
+  house_bookshelf: { name: '旧书架', icon: '📚', sell: 24 },
+  house_bathtub: { name: '旧浴缸', icon: '🛁', sell: 32 },
   rabbit_meat: { name: '野兔肉', icon: '🥩', sell: 12 },
 };
 export const TOOL_RECIPES = {

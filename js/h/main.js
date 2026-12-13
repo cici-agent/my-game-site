@@ -3057,6 +3057,7 @@ renderer.setAnimationLoop(() => {
   if (gateFirst) nearBed = null;
   if (sleeping) { gateFirst = false; nearBed = null; nearBox = false; nearHouse = null; nearShop = false; nearGate = null; }
   const pr = $('prompt');
+  const packBuiltin = selItem() === 'glove' && house.builtinFurnitureInFront(player.pos, player.face);
   const flowerPrompt = selItem() === 'cut_flowers' && house.vaseInFront(player.pos, player.face);
   const seatPrompt = !overview && !sleeping && !seated && selItem() !== 'glove' && selItem() !== 'cut_flowers' && house.seatInFront(player.pos, player.face);
   const outlandP = !overview && !sleeping && !shopOpen && !chestOpen && !workbenchDialog.open ? outlands.prompt(player.pos, selItem()) : null;
@@ -3102,7 +3103,7 @@ renderer.setAnimationLoop(() => {
     pr.classList.remove('dim'); pr.classList.add('show');
     $('actBtn').textContent = '起身'; $('actBtn').classList.add('show');
   } else if (!overview && !shopOpen && !chestOpen && !sleeping && house.inside(player.pos) &&
-    (flowerPrompt || seatPrompt || Object.hasOwn(FURNITURE_RECIPES, selItem()) ||
+    (packBuiltin || flowerPrompt || seatPrompt || Object.hasOwn(FURNITURE_RECIPES, selItem()) ||
       ((!selItem() || selItem() === 'glove') && house.furnitureInFront(player.pos, player.face) >= 0))) {
     const placing = Object.hasOwn(FURNITURE_RECIPES, selItem());
     const label = flowerPrompt ? '插花' : seatPrompt ? `坐到${seatPrompt.name}上` : placing ? '摆放家具' : '收回家具';
