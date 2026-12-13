@@ -2694,15 +2694,18 @@ function step(dt) {
   const upk = inHut ? 0 : Math.max(0, -cam.pitch), cd = inHut ? 7.5 : Math.max(8, cam.dist * (1 - upk * .45)), pv = inHut ? Math.max(cam.pitch, 1.05) : Math.max(cam.pitch, -.12);
   camPos.set(camLook.x - Math.sin(cam.yaw) * cd * Math.cos(pv), camLook.y + Math.sin(pv) * cd, camLook.z - Math.cos(cam.yaw) * cd * Math.cos(pv));
   camPos.y = Math.max(camPos.y, .5);
-  if (overview) { const height = Math.max(1000, 1050 / camera.aspect); camPos.set(0, height, 80); camLook.set(0, 0, 0); }
+  if (overview) { camPos.set(0, overviewHeight(), 80); camLook.set(0, 0, 0); }
   camera.position.lerp(camPos, Math.min(1, dt * (overview ? 3 : 8)));
   if (upk > 0 && !overview) camLook.y += upk * 12;
   camera.lookAt(camLook);
 }
 
+const overviewHeight = () => Math.max(1000, 1050 / camera.aspect);
+
 function resize() {
   renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1 ? 62 : 50;   // 竖屏手机视野放宽，人物不会被切掉
+  camera.far = Math.max(2400, overviewHeight() + 1200);
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
@@ -2826,6 +2829,13 @@ renderer.setAnimationLoop(() => {
   else if (sleeping) { pr.innerHTML = `<b>💤 正在${sleeping.name}上睡觉</b><span>体力每分钟 +${Math.round(sleeping.rate * 60)} · 按 E 或走路起床</span>`; pr.classList.remove('dim'); pr.classList.add('show'); $('actBtn').textContent = '起床'; $('actBtn').classList.add('show'); }
   else if (FOOD[selItem()] && !chestOpen && !shopOpen) { const k = selItem(); pr.innerHTML = `<b>${isTouch ? '点按钮 · ' : 'E / F · '}😋 吃掉 1 个${itemInfo(k).name}</b><span>体力 +${FOOD[k]}</span>`; pr.classList.remove('dim'); pr.classList.add('show'); $('actBtn').textContent = '吃掉'; $('actBtn').classList.add('show'); }
   else { pr.classList.remove('show'); $('actBtn').classList.remove('show'); }
-  renderer.render(scene, camera);
+  // 地图镜头高于天气雾的视距。只在地图渲染时关闭雾，保留地面天气状态。
+  const weatherFog = scene.fog;
+  if (overview) scene.fog = null;
+  try {
+    renderer.render(scene, camera);
+  } finally {
+    scene.fog = weatherFog;
+  }
 });
 document.getElementById('loading')?.classList.add('hide');
