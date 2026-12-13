@@ -7,11 +7,11 @@ export const AXE_SWING_MS = 550;
 
 // Relative to the resting grip: draw back, strike, settle, then recover.
 const AXE_POSES = [
-  { at: 0, x: .25, y: -.27, z: -1.02, pitch: -.48, yaw: -.22, roll: .34, shoulder: -.76, elbow: .22, wrist: .36 },
-  { at: .28, x: .36, y: -.17, z: -.96, pitch: -.57, yaw: -.55, roll: .12, shoulder: -1.66, elbow: .39, wrist: .19 },
-  { at: .55, x: .08, y: -.26, z: -1.14, pitch: -.93, yaw: .16, roll: .77, shoulder: -1.12, elbow: -.16, wrist: .75 },
-  { at: .71, x: .11, y: -.35, z: -1.06, pitch: -.77, yaw: .21, roll: .86, shoulder: -.56, elbow: -.05, wrist: .69 },
-  { at: 1, x: .25, y: -.27, z: -1.02, pitch: -.48, yaw: -.22, roll: .34, shoulder: -.76, elbow: .22, wrist: .36 },
+  { at: 0, x: .33, y: -.30, z: -1.14, pitch: -.32, yaw: -.06, roll: .40, shoulder: -.91, elbow: .44, wrist: .36 },
+  { at: .28, x: .39, y: -.20, z: -1.03, pitch: -.18, yaw: -.12, roll: .23, shoulder: -1.55, elbow: .54, wrist: .20 },
+  { at: .55, x: .15, y: -.27, z: -1.31, pitch: -.77, yaw: .12, roll: .66, shoulder: -1.36, elbow: .23, wrist: .77 },
+  { at: .71, x: .18, y: -.34, z: -1.23, pitch: -.66, yaw: .14, roll: .73, shoulder: -.93, elbow: .29, wrist: .64 },
+  { at: 1, x: .33, y: -.30, z: -1.14, pitch: -.32, yaw: -.06, roll: .40, shoulder: -.91, elbow: .44, wrist: .36 },
 ];
 function sampleAxePose(progress, pose) {
   const index = AXE_POSES.findIndex(frame => frame.at >= progress);
@@ -24,6 +24,10 @@ export function createHeldTools(camera, rig) {
   const hand = rig.handR;
   const material = color => new THREE.MeshBasicMaterial({ color });
   const wood = material(0x8c5a38), steel = material(0x667a86), blade = material(0xb7c8c9);
+  // The axe receives the same moving daylight, weather and indoor light as the scene.
+  const axeWood = new THREE.MeshStandardMaterial({ color: 0x755137, roughness: .88 });
+  const axeSteel = new THREE.MeshStandardMaterial({ color: 0x424b4c, roughness: .79, metalness: .18 });
+  const axeEdge = new THREE.MeshStandardMaterial({ color: 0x687275, roughness: .66, metalness: .22 });
   const view = new THREE.Group(), held = new THREE.Group();
   const viewTool = new THREE.Group();
   const palmGeometry = new THREE.SphereGeometry(1, 10, 8);
@@ -58,6 +62,8 @@ export function createHeldTools(camera, rig) {
   camera.add(axeForearm);
   const armBase = new THREE.Vector3(), armDirection = new THREE.Vector3();
   const axis = new THREE.Vector3(0, 1, 0);
+  const axeShaft = new THREE.Vector3(), axeBlade = new THREE.Vector3(), axeSide = new THREE.Vector3();
+  const axeBasis = new THREE.Matrix4(), inverseArm = new THREE.Quaternion();
   const axePose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, shoulder: 0, elbow: 0, wrist: 0 };
   hand.add(held);
   const models = new Map();
@@ -85,12 +91,12 @@ export function createHeldTools(camera, rig) {
       box(steel, 0, .075, .02, .11, .1, .24);
     } else {
       const handleLength = item === 'sword' ? .22 : .67;
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(.027, .035, handleLength, 9), wood);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(.027, .035, handleLength, 9), item === 'axe' ? axeWood : wood);
       handle.position.y = item === 'sword' ? .025 : .19;
       model.add(handle);
       if (item === 'axe') {
-        head(steel, [[-.08,.43],[.06,.42],[.23,.36],[.28,.43],[.29,.57],[.24,.64],[.05,.55],[-.08,.55]], .054);
-        head(blade, [[.22,.37],[.28,.43],[.29,.57],[.24,.63],[.22,.56],[.24,.49]], .059);
+        head(axeSteel, [[-.08,.43],[.06,.42],[.23,.36],[.28,.43],[.29,.57],[.24,.64],[.05,.55],[-.08,.55]], .054);
+        head(axeEdge, [[.22,.37],[.28,.43],[.29,.57],[.24,.63],[.22,.56],[.24,.49]], .059);
       }
       if (item === 'pickaxe') {
         head(steel, [[-.34,.43],[-.24,.53],[-.10,.57],[.09,.57],[.24,.51],[.34,.40],[.20,.46],[.07,.50],[-.08,.50],[-.22,.47]], .06);
@@ -129,6 +135,7 @@ export function createHeldTools(camera, rig) {
     supportGrip.rotation.set(.18, .32, -.25);
     view.position.set(gun && aimed ? .17 : .37, gun ? -.29 : -.48 + swing * .3, -.96 + recoil * .16);
     view.rotation.set(gun ? recoil * .18 : -.42 - swing * 1.7, 0, gun ? 0 : -.28 + swing * .45);
+    viewTool.rotation.y = 0;
     axeForearm.visible = item === 'axe' && firstPerson;
     if (item === 'axe') {
       sampleAxePose(axeProgress, axePose);
@@ -136,15 +143,24 @@ export function createHeldTools(camera, rig) {
       const framing = Math.min(1, camera.aspect);
       view.position.set(axePose.x * framing, axePose.y, axePose.z);
       view.rotation.set(axePose.pitch, axePose.yaw, axePose.roll);
+      // The model's cutting edge is +X. Rotate it toward camera-forward (-Z).
+      viewTool.rotation.y = Math.PI / 2;
       armBase.set(.46 * framing, -.51, -.63);
       armDirection.subVectors(view.position, armBase);
       axeForearm.position.copy(armBase).lerp(view.position, .5);
       axeForearm.scale.y = armDirection.length() / .44;
       axeForearm.quaternion.setFromUnitVectors(axis, armDirection.normalize());
-      held.rotation.set(axePose.wrist, -.22, .16);
+
       if (!firstPerson) {
         rig.armR.rotation.x = axePose.shoulder;
         rig.armR.rotation.z = axePose.elbow;
+        // Define the axe in the avatar's frame, then convert to its hand parent.
+        axeShaft.set(.34, 1, axePose.wrist).normalize();
+        axeBlade.set(0, 0, 1).addScaledVector(axeShaft, -axeShaft.z).normalize();
+        axeSide.crossVectors(axeBlade, axeShaft);
+        axeBasis.makeBasis(axeBlade, axeShaft, axeSide);
+        inverseArm.copy(rig.armR.quaternion).invert();
+        held.quaternion.setFromRotationMatrix(axeBasis).premultiply(inverseArm);
       }
     }
 
