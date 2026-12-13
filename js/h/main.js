@@ -668,7 +668,7 @@ if (metMayor) { [LAY.spawn.x, LAY.spawn.z] = garden.gateWorld(); LAY.spawn.yaw =
 const me = buildAvatar('farmer');
 scene.add(me.root);
 scene.add(camera);
-const updateHeldTools = createHeldTools(camera, me.rig.handR);
+const updateHeldTools = createHeldTools(camera, me.rig);
 const [benchX, benchZ] = plotToWorld(homePlot, -gardenSide * 6, homePlot.size / 2 - 8);
 const outlands = createOutlands({
   scene, plot: homePlot, workbench: { x: benchX, z: benchZ }, bag: garden.bag,
@@ -2784,7 +2784,10 @@ function step(dt) {
   me.animate(dt, Math.min(1, speed / WALK), !player.ground, false);
   // 第三人称镜头：在人物身后，可以抬头看天
   camLook.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
-  if (swing && !sleeping) me.rig.armR.rotation.x -= swing * 2.6;
+  if (!sleeping && SWING_TOOLS.has(tool)) {
+    me.rig.armR.rotation.x = -.72 - swing * 2.15;
+    me.rig.armR.rotation.z = .2 + swing * .13;
+  }
   if (firstView) {   // 第一人称：眼睛的位置，往镜头方向看
     const eyeY = sleeping ? sleeping.y + 1.2 : player.pos.y + 1.78, p = cam.pitch;
     camera.position.set(player.pos.x, eyeY, player.pos.z);
