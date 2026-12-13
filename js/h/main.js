@@ -977,6 +977,7 @@ function toggleFlashlight() {
 $('flashlightBtn').onclick = toggleFlashlight;
 // 快捷栏
 // 生的和熟的看起来不一样（用户说）：熟的焦黄色、冒热气 ♨️；生的淡一点、标个“生”
+const itemIconMarkup = (key, icon) => key === 'hoe' ? '<span class="hoe-icon" aria-hidden="true"></span>' : icon;
 const foodLook = k => COOKED_FOOD[k] ? ' cooked' : RECIPES[k] ? ' raw' : '';
 function renderBag() {
   const b = garden.bag, cells = [];
@@ -986,7 +987,7 @@ function renderBag() {
     if (!sl) { cells.push(`<div class="slot${on}" data-i="${i}">${num(i)}</div>`); continue; }
     const it = itemInfo(sl.key); cells.push(it.seed
       ? `<div class="slot seed${on}" data-i="${i}" title="${it.name}">${num(i)}<span class="pk"><b>${it.sub}</b></span><i>${sl.n}</i></div>`     // 种子：一个个小纸袋
-      : `<div class="slot${on}${foodLook(sl.key)}" data-i="${i}" title="${it.name}">${num(i)}<span class="veg">${it.icon}</span><i>${sl.n}</i></div>`);   // 收获的菜：大大的菜
+      : `<div class="slot${on}${foodLook(sl.key)}" data-i="${i}" title="${it.name}">${num(i)}<span class="veg">${itemIconMarkup(sl.key, it.icon)}</span><i>${sl.n}</i></div>`);   // 收获的菜：大大的菜
   }
   $('bag').innerHTML = cells.join('');
 }
@@ -2440,7 +2441,7 @@ function renderShop() {
           ${selected || (!owned && garden.wallet.get() < it.price) ? 'disabled' : ''}>${selected ? '使用中' : owned ? '切换' : '购买'}</button></div>`;
       }
       const info = itemInfo(it.key), lock = false, poor = garden.wallet.get() < it.price;
-      return `<div class="row${lock ? ' lock' : ''}"><span class="ic">${info.seed ? `<span class="pk"><b>${info.sub}</b></span>` : info.icon}</span>
+      return `<div class="row${lock ? ' lock' : ''}"><span class="ic">${info.seed ? `<span class="pk"><b>${info.sub}</b></span>` : itemIconMarkup(it.key, info.icon)}</span>
         <span class="nm">${info.name}<small>${lock ? `菜园 ${it.lv} 级才能买` : it.note || ''}</small></span><span class="pr">🥕 ${it.price}</span>
         <button data-i="${i}" data-n="1" ${lock || poor ? 'disabled' : ''}>买 1 个</button>${it.once ? '' : `<button data-i="${i}" data-n="5" ${lock || garden.wallet.get() < it.price * 5 ? 'disabled' : ''}>买 5 个</button>`}</div>`; }).join('');
   } else if (shopTab === 'care') {
@@ -2475,7 +2476,7 @@ function renderShop() {
     const rows = []; const seen = new Set();
     garden.bag.slots.forEach(sl => { if (!sl || seen.has(sl.key) || !sellPrice(sl.key)) return; seen.add(sl.key);
       const info = itemInfo(sl.key), n = garden.bag.count(sl.key), p = sellPrice(sl.key);
-      rows.push(`<div class="row"><span class="ic">${info.icon}</span><span class="nm">${info.name}<small>背包里有 ${n} 个${SHOP_ITEMS.some(x => x.key === sl.key) ? ` · 买的时候 ${SHOP_ITEMS.find(x => x.key === sl.key).price}` : ''}</small></span><span class="pr">🥕 ${p} / 个</span>
+      rows.push(`<div class="row"><span class="ic">${itemIconMarkup(sl.key, info.icon)}</span><span class="nm">${info.name}<small>背包里有 ${n} 个${SHOP_ITEMS.some(x => x.key === sl.key) ? ` · 买的时候 ${SHOP_ITEMS.find(x => x.key === sl.key).price}` : ''}</small></span><span class="pr">🥕 ${p} / 个</span>
         <button data-k="${sl.key}" data-n="1">卖 1 个</button><button data-k="${sl.key}" data-n="${n}">全部卖掉（${n * p}）</button></div>`); });
     $('shopList').innerHTML = (rows.join('') || '<div class="empty">背包里没有能卖的东西。去菜园收一些菜吧！</div>') + '<div class="empty">🔑 钥匙不能卖 · 从小卖部买的东西按一半的价钱收</div>';
   }
@@ -2631,7 +2632,7 @@ function cellHTML(c, i, sl) {
   if (!sl) return `<div class="slot" data-c="${c}" data-i="${i}"></div>`;
   const it = itemInfo(sl.key);
   return it.seed ? `<div class="slot seed" data-c="${c}" data-i="${i}" title="${it.name}"><span class="pk"><b>${it.sub}</b></span><i>${sl.n}</i></div>`
-                 : `<div class="slot${foodLook(sl.key)}" data-c="${c}" data-i="${i}" title="${it.name}"><span class="veg">${it.icon}</span><i>${sl.n}</i></div>`;
+                 : `<div class="slot${foodLook(sl.key)}" data-c="${c}" data-i="${i}" title="${it.name}"><span class="veg">${itemIconMarkup(sl.key, it.icon)}</span><i>${sl.n}</i></div>`;
 }
 function renderChest() {
   const ch = garden.box(boxName), bg = garden.bag;

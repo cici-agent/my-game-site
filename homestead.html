@@ -48,6 +48,10 @@
   #bag .slot.tool { background: rgba(120,190,255,.25); }
   /* 熟的：焦黄、暖暖的光、冒热气；生的：淡一点、粉粉的、标“生” */
   .slot.cooked { background: radial-gradient(circle, rgba(255,170,60,.55), rgba(140,70,20,.35)) !important; }
+  .hoe-icon { display: inline-block; position: relative; width: 1em; height: 1em; vertical-align: -.1em; }
+  .hoe-icon::before, .hoe-icon::after { content: ''; position: absolute; }
+  .hoe-icon::before { width: .13em; height: .88em; left: .44em; top: .10em; background: #986035; border-radius: .06em; transform: rotate(39deg); box-shadow: inset .04em 0 #d6a16a; }
+  .hoe-icon::after { width: .39em; height: .23em; left: .41em; top: .12em; border-bottom: .06em solid #c3d2d7; border-radius: .04em .04em .08em .08em; background: #526970; transform: rotate(39deg); }
   .slot.cooked .veg { filter: sepia(.55) saturate(1.7) brightness(.92) drop-shadow(0 0 3px #ffb347); }
   .slot.cooked::after { content: '♨️'; position: absolute; right: 1px; top: -2px; font-size: 11px; }
   .slot.raw .veg { filter: saturate(.55) brightness(1.18); opacity: .9; }

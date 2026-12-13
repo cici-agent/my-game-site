@@ -25,7 +25,7 @@ export const OUTLAND_ITEMS = {
   axe: { name: '斧头', icon: '🪓', price: 22, use: '砍伐森林里的树木' },
   pickaxe: { name: '镐子', icon: '⛏️', price: 24, use: '到矿洞采石和矿' },
   shovel: { name: '铲子', icon: '🪏', price: 16, use: '在森林挖黏土' },
-  hoe: { name: '锄头', icon: '🌿', price: 14, use: '割各处的野草，收作草料' },
+  hoe: { name: '锄头', icon: '🛠️', price: 14, use: '割各处的野草，收作草料' },
   flashlight: { name: '手电筒', icon: '🔦', price: 15, use: '放在背包里，随时按 H 开关，可同时使用其他工具' },
   hunting_gun: { name: '猎枪', icon: '🎯', price: 55, use: '森林打猎。按 Q 切换放大瞄准，按 E 射击' },
   hunt_ammo: { name: '猎枪子弹', icon: '🟡', price: 2, bulk: true, use: '每次射击消耗一发' },
