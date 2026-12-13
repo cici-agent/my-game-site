@@ -977,6 +977,16 @@ function renderWorkbench() {
     return button;
   }));
 }
+function upgradeWorkbench() {
+  if (workbenchLevel === 2) return false;
+  homesteadStorage.setItem('xcn_workbench_level', '2');
+  workbenchLevel = 2;
+  $('dbgWorkbench').disabled = true;
+  $('dbgWorkbench').textContent = '工作台已是二级';
+  renderWorkbench();
+  $('workbenchStatus').textContent = '已解锁家具和装饰品，包括木椅与木长凳。';
+  return true;
+}
 $('workbenchUpgrade').onclick = () => {
   if (!workbenchDialog.open || !outlands.benchNear(player.pos) || workbenchLevel !== 1) return;
   const materials = Object.entries(benchUpgrade);
@@ -985,12 +995,9 @@ $('workbenchUpgrade').onclick = () => {
     return;
   }
   for (const [key, count] of materials) garden.bag.take(key, count);
-  workbenchLevel = 2;
-  homesteadStorage.setItem('xcn_workbench_level', '2');
+  upgradeWorkbench();
   garden.saveVisit();
   renderBag();
-  renderWorkbench();
-  $('workbenchStatus').textContent = '已解锁家具和装饰品，包括木椅与木长凳。';
 };
 function outlandsAction() {
   const result = outlands.act(player.pos, selItem());
@@ -2709,6 +2716,13 @@ renderBag();
 garden.on(ev => { if (ev === 'allEaten') toast('😱 有一块田的菜被虫子吃光了！'); });
 if (ME?.profile?.role === 'admin') {
   $('dbg').hidden = false;
+  if (workbenchLevel === 2) {
+    $('dbgWorkbench').disabled = true;
+    $('dbgWorkbench').textContent = '工作台已是二级';
+  }
+  $('dbgWorkbench').onclick = () => {
+    if (upgradeWorkbench()) toast('🛠️ 工作台已升到二级，家具配方已解锁。');
+  };
   // 管理员测试面板：切换菜园等级、加快生长、送种子、重置
   function renderDbg() {
     $('dbgLv').innerHTML = Object.keys(LEVELS).map(l => `<button class="${+l === garden.level ? 'on' : ''}" data-l="${l}">${l} 级 · ${LEVELS[l]} 块</button>`).join('');
