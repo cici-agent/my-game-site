@@ -878,10 +878,9 @@ function doAction() {
   if (workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
   if (sleeping) return wakeUp();
   if (seated) return standUp();
-  if (canUseHuntingGun()) return fireHuntingGun();
   const selectedTool = selItem();
   if (!overview && !shopOpen && !chestOpen) {
-    const seat = !selectedTool && house.seatInFront(player.pos, player.face);
+    const seat = selectedTool !== 'glove' && house.seatInFront(player.pos, player.face);
     if (seat) {
       seated = { ...seat, returnTo: player.pos.clone() };
       player.pos.set(seat.x, seat.y, seat.z);
@@ -893,6 +892,7 @@ function doAction() {
     const message = house.furnitureAction(player.pos, player.face, selectedTool, garden.bag);
     if (message) { garden.saveVisit(); renderBag(); return toast(message); }
   }
+  if (canUseHuntingGun()) return fireHuntingGun();
   if (!overview && !shopOpen && !chestOpen && SWING_TOOLS.has(selectedTool)) {
     const now = performance.now();
     if (selectedTool === 'axe' && swingingTool === 'axe' && now - swingStart < AXE_SWING_MS) return;
@@ -3021,7 +3021,7 @@ renderer.setAnimationLoop(() => {
   if (gateFirst) nearBed = null;
   if (sleeping) { gateFirst = false; nearBed = null; nearBox = false; nearHouse = null; nearShop = false; nearGate = null; }
   const pr = $('prompt');
-  const seatPrompt = !overview && !sleeping && !seated && !selItem() && house.seatInFront(player.pos, player.face);
+  const seatPrompt = !overview && !sleeping && !seated && selItem() !== 'glove' && house.seatInFront(player.pos, player.face);
   const outlandP = !overview && !sleeping && !shopOpen && !chestOpen && !workbenchDialog.open ? outlands.prompt(player.pos, selItem()) : null;
   const dogP = !overview && !sleeping && !chestOpen && !shopOpen ? dogPrompt(selItem()) : null;
   const coopP = (!overview && !sleeping && !chestOpen && !shopOpen ? (christmas.near(player.pos) ? {can:true, label:'🎅 找圣诞老人', sub:'在屋檐下向屋顶招手'} : null) || mayorPrompt() || stealPrompt(selItem()) || cookPrompt(selItem()) : null) || (!gateFirst && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? birdPrompt(selItem()) || loosePrompt(selItem()) : null) || (!gateFirst && !dogP && !nearBed && !overview && !sleeping && !chestOpen && !shopOpen ? coopPrompt(selItem()) || ranchPrompt(selItem()) || pondPrompt(selItem()) || fencePrompt() : null);
@@ -3068,7 +3068,7 @@ renderer.setAnimationLoop(() => {
     (seatPrompt || Object.hasOwn(FURNITURE_RECIPES, selItem()) ||
       ((!selItem() || selItem() === 'glove') && house.furnitureInFront(player.pos, player.face) >= 0))) {
     const placing = Object.hasOwn(FURNITURE_RECIPES, selItem());
-    const label = placing ? '摆放家具' : seatPrompt ? `坐到${seatPrompt.name}上` : '收回家具';
+    const label = seatPrompt ? `坐到${seatPrompt.name}上` : placing ? '摆放家具' : '收回家具';
     pr.textContent = `按 E ${label}`;
     pr.classList.remove('dim'); pr.classList.add('show');
     $('actBtn').textContent = label; $('actBtn').classList.add('show');
