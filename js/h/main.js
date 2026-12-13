@@ -700,6 +700,7 @@ try { if (homesteadStorage.getItem('xcn_layout_v') !== '2') {
 // 修 bug 补偿：之前有个版本扔飞盘会把飞盘弄丢，有狗却哪里都找不到飞盘的，还一个（只做一次）
 try { if (dog.has && !dog.skills.fetch && !homesteadStorage.getItem('xcn_fris_fix1')) { if (!garden.bag.count('frisbee') && !garden.chest.count('frisbee') && !house.cabinet.count('frisbee')) { if (!garden.bag.add('frisbee', 1)) garden.chest.add('frisbee', 1); } homesteadStorage.setItem('xcn_fris_fix1', '1'); } } catch (e) {}
 const STANDING_EYE_HEIGHT = 2.05;
+let seated = null;
 let sleeping = null, firstPerson = false, inWater = false;
 // 三家店：菜鸟小卖部（小摊）；萌宠小屋、动物小铺是能走进去的大商店（用户说：老板要是人；有些做成大商店）
 const SHOP_DECOR = {
@@ -868,12 +869,27 @@ const hotbarLen = () => TOOLS.length + garden.bag.cap;
 function selItem() { if (sel < TOOLS.length) return TOOLS[sel].key; const sl = garden.bag.slots[sel - TOOLS.length]; return sl ? sl.key : null; }
 function select(i) { if (i < 0 || i >= hotbarLen()) return; sel = i; renderBag(); const it = selItem(); toast(it ? (sel < TOOLS.length ? TOOLS[sel].name : itemInfo(it).name) : '空格子'); }
 function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2000); }
+function standUp() {
+  if (!seated) return;
+  player.pos.copy(seated.returnTo);
+  seated = null;
+}
 function doAction() {
   if (workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) return;
   if (sleeping) return wakeUp();
+  if (seated) return standUp();
   if (canUseHuntingGun()) return fireHuntingGun();
   const selectedTool = selItem();
   if (!overview && !shopOpen && !chestOpen) {
+    const seat = !selectedTool && house.seatInFront(player.pos, player.face);
+    if (seat) {
+      seated = { ...seat, returnTo: player.pos.clone() };
+      player.pos.set(seat.x, seat.y, seat.z);
+      player.face = seat.yaw;
+      cam.yaw = seat.yaw;
+      player.vy = 0;
+      return toast(`已坐上${seat.name}，按 E 或走动起身。`);
+    }
     const message = house.furnitureAction(player.pos, player.face, selectedTool, garden.bag);
     if (message) { garden.saveVisit(); renderBag(); return toast(message); }
   }
@@ -974,7 +990,7 @@ $('workbenchUpgrade').onclick = () => {
   garden.saveVisit();
   renderBag();
   renderWorkbench();
-  $('workbenchStatus').textContent = '已解锁木凳、小木桌和陶花瓶。';
+  $('workbenchStatus').textContent = '已解锁木凳、小木桌、陶花瓶和布艺沙发。';
 };
 function outlandsAction() {
   const result = outlands.act(player.pos, selItem());
@@ -1910,6 +1926,7 @@ function teleport(destination, point) {
   player.pos.set(x, 0, z);
   player.vy = 0;
   player.face = cam.yaw = facing;
+  seated = null;
   closeAdminMapPick();
   if (adminTravel) $('dbg').classList.remove('open');
   const flash = $('tpFlash');
@@ -2812,7 +2829,8 @@ function step(dt) {
   if (keys.KeyA || keys.ArrowLeft) mx -= 1;
   if (keys.KeyD || keys.ArrowRight) mx += 1;
   if (joy.id !== null) { mx = joy.x; my = joy.y; }
-  if (adminMapPick || chestOpen || shopOpen || sleeping || workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) mx = my = 0;
+  if (seated && (mx || my || keys.Space)) standUp();
+  if (adminMapPick || chestOpen || shopOpen || sleeping || seated || workbenchDialog.open || $('mayorVisit').open || $('powerMeter').open || $('playerGift').open || $('missionBook').open) mx = my = 0;
   const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
   // 体力：用光了走得很慢、跑不动、跳不起来；快用光时也跑不快
   const tired = stamina.empty, running = (keys.ShiftLeft || keys.ShiftRight) && !tired;
@@ -2827,7 +2845,7 @@ function step(dt) {
     else if (my > .3 && !drag) { let dy = player.face - cam.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; cam.yaw += dy * dt * 1.2; }
   }
   // 跳跃 / 重力
-  if (keys.Space && player.ground && !sleeping && !tired) { player.vy = JUMP; player.ground = false; stamina.use('jump'); }
+  if (keys.Space && player.ground && !sleeping && !seated && !tired) { player.vy = JUMP; player.ground = false; stamina.use('jump'); }
   player.vy -= GRAV * dt; player.pos.y += player.vy * dt;
   // 脚下的高度：房子的地板、楼梯、二楼（上台阶时直接迈上去）
   // 鱼塘：水有深度，走进去会沉下去一截（用户说的）
@@ -2841,6 +2859,7 @@ function step(dt) {
   }
   inWater = wd > .08;
   if (player.pos.y <= gy || (player.ground && player.pos.y - gy < .45 && player.vy <= 0)) { player.pos.y = gy; player.vy = 0; player.ground = true; } else player.ground = false;
+  if (seated) { player.pos.set(seated.x, seated.y, seated.z); player.vy = 0; }
   if (sleeping) { player.pos.set(sleeping.x, sleeping.y, sleeping.z); player.vy = 0; }
   // 碰撞：树、灌木、花坛；走到边上就停住
   // 用户说：有的菜园栏杆能穿过去 —— 卡的时候一帧走得太远，会直接跨过栅栏那条线。现在一小步一小步地走，每一步都挡一下
@@ -2894,7 +2913,8 @@ function step(dt) {
     camera.updateProjectionMatrix();
   }
   if (me.rig.shadow) { me.rig.shadow.position.y = .02 - player.pos.y; me.rig.shadow.material.opacity = .25 / (1 + player.pos.y * .3); }
-  me.animate(dt, Math.min(1, speed / WALK), !player.ground, false);
+  if (seated) me.root.position.y += seated.height - .70;
+  me.animate(dt, Math.min(1, speed / WALK), !player.ground, !!seated);
   updateHeldTools(!overview && !sleeping && (SWING_TOOLS.has(tool) || hunting) ? tool : null,
     firstView, swing, recoil, aiming, Math.min(1, swingTime));
   // 第三人称镜头：在人物身后，可以抬头看天
@@ -2904,7 +2924,7 @@ function step(dt) {
     me.rig.armR.rotation.z = .2 + swing * .13;
   }
   if (firstView) {   // 第一人称：眼睛的位置，往镜头方向看
-    const eyeY = sleeping ? sleeping.y + 1.2 : player.pos.y + STANDING_EYE_HEIGHT, p = cam.pitch;
+    const eyeY = sleeping ? sleeping.y + 1.2 : player.pos.y + (seated ? seated.height + 1.35 : STANDING_EYE_HEIGHT), p = cam.pitch;
     camera.position.set(player.pos.x, eyeY, player.pos.z);
     camera.lookAt(player.pos.x + Math.sin(cam.yaw) * Math.cos(p), eyeY - Math.sin(p), player.pos.z + Math.cos(cam.yaw) * Math.cos(p));
     return;
@@ -3039,14 +3059,19 @@ renderer.setAnimationLoop(() => {
     pr.innerHTML = `<b>${isTouch ? '点按钮' : 'E'} · 宠物护理和商店</b><span>${SHOPS.pet.desc}</span>`;
     pr.classList.remove('dim'); pr.classList.add('show');
     $('actBtn').textContent = '护理和商店'; $('actBtn').classList.add('show');
+  } else if (seated && !overview) {
+    pr.textContent = '按 E 或走动起身';
+    pr.classList.remove('dim'); pr.classList.add('show');
+    $('actBtn').textContent = '起身'; $('actBtn').classList.add('show');
   } else if (!overview && !shopOpen && !chestOpen && !sleeping && house.inside(player.pos) &&
-    (Object.hasOwn(FURNITURE_RECIPES, selItem()) || (!selItem() && house.furnitureInFront(player.pos, player.face) >= 0))) {
-    const placing = !!selItem();
-    pr.textContent = placing ? '朝向空地，按 E 摆放家具' : '按 E 收回家具';
-    pr.classList.remove('dim');
-    pr.classList.add('show');
-    $('actBtn').textContent = placing ? '摆放家具' : '收回家具';
-    $('actBtn').classList.add('show');
+    (Object.hasOwn(FURNITURE_RECIPES, selItem()) ||
+      ((!selItem() || selItem() === 'glove') && house.furnitureInFront(player.pos, player.face) >= 0))) {
+    const placing = Object.hasOwn(FURNITURE_RECIPES, selItem());
+    const seat = !selItem() && house.seatInFront(player.pos, player.face);
+    const label = placing ? '摆放家具' : seat ? `坐到${seat.name}上` : '收回家具';
+    pr.textContent = `按 E ${label}`;
+    pr.classList.remove('dim'); pr.classList.add('show');
+    $('actBtn').textContent = label; $('actBtn').classList.add('show');
   } else if (outlandP) {
     pr.innerHTML = `<b>${outlandP.can ? (isTouch ? '点按钮 · ' : 'E · ') : ''}${outlandP.label}</b><span>${outlandP.sub}</span>`;
     pr.classList.toggle('dim', !outlandP.can); pr.classList.add('show');

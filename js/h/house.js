@@ -547,6 +547,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   const furniture = Array.isArray(st.furniture) ? st.furniture : [];
   st.furniture = furniture;
   const decorWood = new THREE.MeshStandardMaterial({ color: 0x946439, roughness: .8 });
+  const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x50736d, roughness: .95 });
   const decorClay = new THREE.MeshStandardMaterial({ color: 0xb96547, roughness: .65 });
   const decorBox = new THREE.BoxGeometry(), decorVase = new THREE.LatheGeometry([
     new THREE.Vector2(.13, 0), new THREE.Vector2(.20, .10), new THREE.Vector2(.18, .28),
@@ -565,14 +566,21 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
         model.add(new THREE.Mesh(decorVase, decorClay));
         continue;
       }
-      const table = entry.key === 'side_table', width = table ? .98 : .58, height = table ? .78 : .46;
-      const box = (x, y, z, sx, sy, sz) => {
-        const mesh = new THREE.Mesh(decorBox, decorWood);
+      const box = (x, y, z, sx, sy, sz, material = decorWood) => {
+        const mesh = new THREE.Mesh(decorBox, material);
         mesh.position.set(x, y, z);
         mesh.scale.set(sx, sy, sz);
         mesh.castShadow = true;
         model.add(mesh);
       };
+      if (entry.key === 'sofa') {
+        box(0, .21, 0, 1.48, .26, .79);
+        box(0, .39, .04, 1.23, .24, .71, sofaFabric);
+        box(0, .66, -.34, 1.49, .64, .20, sofaFabric);
+        for (const x of [-.68, .68]) box(x, .48, .04, .19, .42, .80, sofaFabric);
+        continue;
+      }
+      const table = entry.key === 'side_table', width = table ? .98 : .58, height = table ? .78 : .46;
       box(0, height, 0, width, .11, width);
       for (const x of [-.36, .36]) for (const z of [-.36, .36]) {
         box(x * width, height / 2, z * width, .085, height, .085);
@@ -585,11 +593,19 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     const floor = floorOf(pos.y);
     return furniture.findIndex(entry => entry.floor === floor && Math.hypot(entry.x - x, entry.z - z) < .8);
   }
+  function seatInFront(pos, facing) {
+    const entry = furniture[furnitureInFront(pos, facing)];
+    if (!entry || (entry.key !== 'sofa' && entry.key !== 'stool')) return null;
+    const [x, z] = toWorld(entry.x, entry.z);
+    return { x, z, y: fyNow() + entry.floor * floorH,
+      height: entry.key === 'sofa' ? .51 : .515, yaw: entry.yaw + plot.rot,
+      name: OUTLAND_ITEMS[entry.key].name };
+  }
   function furnitureAction(pos, facing, key, bag) {
     if (display || !inside(pos)) return '';
     const floor = floorOf(pos.y);
     const [x, z] = toLocal(pos.x + Math.sin(facing) * 1.45, pos.z + Math.cos(facing) * 1.45);
-    if (!key) {
+    if (!key || key === 'glove') {
       const index = furnitureInFront(pos, facing);
       if (index < 0) return '';
       if (!bag.add(furniture[index].key, 1)) return '背包满了。';
@@ -601,12 +617,13 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
     if (!Object.hasOwn(FURNITURE_RECIPES, key)) return '';
     const [wx, wz] = toWorld(x, z);
     const ground = groundAt({ x: wx, z: wz, y: pos.y });
-    if (Math.abs(x) > L.W - .7 || Math.abs(z) > L.D - .8 ||
+    const margin = key === 'sofa' ? 1.05 : .8;
+    if (Math.abs(x) > L.W - margin || Math.abs(z) > L.D - margin ||
         Math.abs(ground - (fyNow() + floor * floorH)) > .1 ||
         (stairs && Math.abs(x - stairs.x) < stairs.w / 2 + .65 &&
           z > Math.min(stairs.z0, stairs.z1) - .65 && z < Math.max(stairs.z0, stairs.z1) + .65) ||
         things.some(t => t.floor === floor && Math.hypot(t.x - x, t.z - z) < 1.1) ||
-        furniture.some(entry => entry.floor === floor && Math.hypot(entry.x - x, entry.z - z) < 1.05)) {
+        furniture.some(entry => entry.floor === floor && Math.hypot(entry.x - x, entry.z - z) < (key === 'sofa' || entry.key === 'sofa' ? 1.35 : 1.05))) {
       return '前方空间不够，换一个位置摆放。';
     }
     if (furniture.length >= 24) return '家里已经摆了 24 件家具。';
@@ -762,7 +779,7 @@ export function createHouse({ scene, plot, side = 1, rnd = Math.random, save = t
   };
   build();
   drawFurniture();
-  return { snapshot, syncPublic, furnitureAction, furnitureInFront,
+  return { snapshot, syncPublic, furnitureAction, furnitureInFront, seatInFront,
     upgrade() {
       if (display || !HOUSE_NAMES[st.level + 1]) return false;
       setLevel(st.level + 1);
